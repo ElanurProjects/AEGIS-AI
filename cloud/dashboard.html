@@ -439,44 +439,46 @@ document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
  }finally{btn.disabled=false;}
 });
 
-// Intercept the existing dashboard navigation before its old scroll handler.
+// AEGIS NAVIGATION FIX
 document.addEventListener('click',e=>{
  const b=e.target.closest('.nav button');
  if(!b)return;
 
- const clone=b.cloneNode(true);
- clone.querySelectorAll('.ico').forEach(x=>x.remove());
- const label=clone.textContent.trim();
+ const label=b.textContent.replace(/\s+/g,' ').trim();
 
- const routes={
-  'CPU & Assembly':'cpu',
-  'Memory & Cache':'memory',
-  'Pipeline & Bus':'pipeline',
-  'Digital Logic':'digital_logic',
-  'GPU Compute':'gpu_compute',
-  'Benchmark & Self-Test':'system_self_test'
- };
+ const routes=[
+  ['CPU & Assembly','cpu'],
+  ['Memory & Cache','memory'],
+  ['Pipeline & Bus','pipeline'],
+  ['Digital Logic','digital_logic'],
+  ['GPU Compute','gpu_compute'],
+  ['Benchmark & Self-Test','system_self_test']
+ ];
 
- if(label==='OCR Intelligence'||label==='Explainable AI'){
+ const match=routes.find(([name])=>label.includes(name));
+
+ if(label.includes('OCR Intelligence')||label.includes('Explainable AI')){
   e.preventDefault();
   e.stopImmediatePropagation();
-  alert(label+' cloud module is not enabled yet.');
+  alert(label.includes('OCR Intelligence')
+   ? 'OCR Intelligence cloud module is not enabled yet.'
+   : 'Explainable AI cloud module is not enabled yet.');
   return;
  }
 
- if(label==='Computing Modules'){
+ if(label.includes('Computing Modules')){
   e.preventDefault();
   e.stopImmediatePropagation();
   openLab('cpu');
   return;
  }
 
- if(routes[label]){
+ if(match){
   e.preventDefault();
   e.stopImmediatePropagation();
   document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
-  openLab(routes[label]);
+  openLab(match[1]);
  }
 },true);
 
