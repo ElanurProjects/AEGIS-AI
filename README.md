@@ -1,40 +1,54 @@
 ﻿# AEGIS AI
+### Intelligent Cybersecurity & Computer Architecture Platform
 
-### AI-Powered Cybersecurity & Computer Architecture Platform
+[![Live System](https://img.shields.io/badge/AEGIS_AI-LIVE_DEMO-00C853?style=for-the-badge)](https://aegis-ai-u0xl.onrender.com)
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20AEGIS%20AI-00C853?style=for-the-badge)](https://aegis-ai-u0xl.onrender.com)
+AEGIS AI is an integrated cybersecurity and computer architecture platform combining intelligent threat analysis, explainable security decisions, OCR-based inspection, and low-level computing laboratories.
 
-**Live Website:** https://aegis-ai-u0xl.onrender.com
+## System Architecture
 
-AEGIS AI is an integrated platform combining AI-powered cybersecurity analysis with computer architecture and organization laboratories.
+| Component | Technical Capabilities |
+|---|---|
+| AI Security Engine | Threat detection, risk scoring and security classification |
+| Explainable AI | Evidence analysis, findings and decision explanations |
+| OCR Intelligence | Image text extraction and security analysis |
+| CPU Architecture | x86-64 registers, ALU, flags and instruction execution |
+| NASM Assembly | x86-64 Assembly and native local execution |
+| Memory Laboratory | Address-based memory operations |
+| Digital Logic | Boolean operations and logic gates |
+| Pipeline Laboratory | Instruction stages and execution flow |
+| GPU Compute | Parallel computation simulation |
+| SOC Command Center | Centralized security events and live monitoring |
 
-## Features
-
-- AI-powered cybersecurity analysis
-- Explainable AI threat analysis
-- OCR-based security intelligence
-- x86-64 Assembly and NASM laboratory
-- CPU architecture simulation
-- Memory and Digital Logic laboratories
-- Pipeline and GPU computing simulations
-- Centralized Security Operations Center (SOC)
-- Real-time security event dashboard
-
-## Technology Stack
+## Core Technologies
 
 - Python
-- FastAPI
 - NASM x86-64 Assembly
-- JavaScript
-- HTML / CSS
+- C / Native Integration
+- FastAPI
+- Tesseract OCR
+- JavaScript, HTML and CSS
 - Docker
 - Render
 
-## Live Demo
+## Security Intelligence Workflow
 
-Visit the deployed AEGIS AI platform:
+1. Collect security evidence and input data.
+2. Analyze threat indicators.
+3. Calculate risk scores and classify findings.
+4. Generate explainable decisions and recommendations.
+5. Publish security events to the centralized SOC.
 
-**https://aegis-ai-u0xl.onrender.com**
+## Computer Architecture
+
+The architecture environment covers CPU instruction execution, registers, flags, ALU operations, Assembly, memory operations, digital logic, instruction pipelines and parallel computation.
+
+Native NASM execution is supported in the local environment. Cloud laboratories provide browser-accessible educational computing simulations.
+
+## Deployment
+
+The cloud application uses Docker and Render. FastAPI provides the backend services consumed by the interactive dashboard.
 
 ---
-Developed as an integrated AI, cybersecurity, and computer architecture project.
+
+**AEGIS AI — Integrating Artificial Intelligence, Cybersecurity and Computer Architecture.**
