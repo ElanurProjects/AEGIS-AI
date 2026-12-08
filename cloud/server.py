@@ -2,11 +2,12 @@
 import asyncio
 import hmac
 import os
+import tempfile
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -120,7 +121,7 @@ from cloud.lab_engine import run_lab
 async def list_labs():
     return {"labs":[
         "cpu","nasm","memory","pipeline","digital_logic",
-        "gpu_compute","benchmark","system_self_test"
+        "gpu_compute","benchmark","system_self_test","ocr"
     ]}
 
 @app.post("/api/labs/{lab_name}/run")
@@ -135,6 +136,83 @@ async def execute_lab(lab_name: str, request: Request):
         raise HTTPException(400, str(exc))
     except Exception:
         raise HTTPException(500, "Laboratory execution failed")
+
+
+@app.post("/api/ocr/analyze")
+async def analyze_ocr_image(
+    file: UploadFile = File(...),
+    language: str = Form(default="eng+tur"),
+):
+    allowed_types = {"image/png", "image/jpeg", "image/webp"}
+    if file.content_type not in allowed_types:
+        raise HTTPException(415, "Only PNG, JPG and WEBP images are supported.")
+
+    if language not in {"eng", "tur", "eng+tur"}:
+        raise HTTPException(400, "Unsupported OCR language selection.")
+
+    content = await file.read(8 * 1024 * 1024 + 1)
+    if not content:
+        raise HTTPException(400, "Uploaded image is empty.")
+    if len(content) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Maximum image size is 8 MB.")
+
+    suffix = ".png" if file.content_type == "image/png" else (
+        ".webp" if file.content_type == "image/webp" else ".jpg"
+    )
+
+    temp_path = None
+    try:
+        from core.ocr_security_service import OCRSecurityService
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp:
+            temp.write(content)
+            temp_path = temp.name
+
+        service = OCRSecurityService()
+        result = service.analyze_image(temp_path, language=language)
+
+        threat = result.get("threat_analysis", {})
+        score = int(threat.get("risk_score", 0))
+        level = str(threat.get("risk_level", "UNKNOWN"))
+
+        record = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "event_type": "OCR_IMAGE_ANALYSIS",
+            "severity": level,
+            "source": "OCR_INTELLIGENCE",
+            "decision": level,
+            "risk_score": max(0, min(100, score)),
+        }
+        events.append(record)
+
+        async with event_condition:
+            event_condition.notify_all()
+
+        result.pop("image", None)
+        result["uploaded_filename"] = Path(file.filename or "image").name
+
+        return {
+            "success": True,
+            "laboratory": "OCR_INTELLIGENCE",
+            "result": result,
+        }
+
+    except HTTPException:
+        raise
+    except FileNotFoundError as exc:
+        raise HTTPException(503, "Tesseract OCR is not installed or its language data is missing.") from exc
+    except Exception as exc:
+        message = str(exc)
+        if "tesseract" in message.lower() or "language" in message.lower():
+            raise HTTPException(503, "OCR engine is unavailable. Check Tesseract and language packs.") from exc
+        raise HTTPException(400, "Image could not be analyzed. Check that it is a valid image.") from exc
+    finally:
+        if temp_path:
+            try:
+                Path(temp_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+
 
 @app.get("/labs")
 async def cloud_laboratories():
