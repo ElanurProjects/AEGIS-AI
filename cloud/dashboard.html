@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
@@ -274,24 +274,220 @@ loadHealth();loadEvents();connectStream();
 setInterval(loadHealth,10000);
 setInterval(loadEvents,15000);
 </script>
+
+<!-- AEGIS INTEGRATED LABS START -->
+<style>
+#aegisLabOverlay{display:none;position:fixed;inset:0;z-index:99999;background:#06101e;color:#e7f0fb;overflow:auto;padding:24px}
+#aegisLabOverlay.open{display:block}
+.aegis-lab-wrap{max-width:1100px;margin:20px auto;background:#102238;border:1px solid #24415e;border-radius:14px;padding:24px}
+.aegis-lab-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.aegis-lab-head button,.aegis-lab-run{background:#12445b;color:white;border:1px solid #35c7e8;padding:11px 18px;border-radius:7px;cursor:pointer}
+.aegis-lab-grid{display:grid;grid-template-columns:230px 1fr;gap:20px;margin-top:22px}
+.aegis-lab-menu{display:grid;gap:8px;align-content:start}
+.aegis-lab-menu button{padding:12px;text-align:left;border:1px solid #24415e;border-radius:7px;background:#0b1b2c;color:#dceafa;cursor:pointer}
+.aegis-lab-menu button.selected{border-color:#35c7e8;background:#12445b}
+.aegis-lab-content{background:#0b1b2c;padding:20px;border-radius:10px;border:1px solid #24415e}
+.aegis-lab-content label{display:block;margin:13px 0 6px;color:#a9bfd5}
+.aegis-lab-content input,.aegis-lab-content select,.aegis-lab-content textarea{width:100%;padding:11px;background:#061321;color:white;border:1px solid #31516e;border-radius:6px}
+.aegis-lab-content textarea{min-height:125px;font-family:Consolas,monospace}
+.aegis-lab-run{width:100%;margin-top:18px;font-weight:bold}
+#aegisLabResult{white-space:pre-wrap;overflow-wrap:anywhere;background:#061321;border:1px solid #24415e;border-radius:8px;padding:16px;min-height:100px;color:#a9e8d4}
+#aegisLabStatus{color:#35c7e8;font-size:12px;margin:8px 0}
+@media(max-width:700px){.aegis-lab-grid{grid-template-columns:1fr}.aegis-lab-menu{grid-template-columns:repeat(2,minmax(0,1fr))}#aegisLabOverlay{padding:8px}}
+</style>
+
+<div id="aegisLabOverlay" role="dialog" aria-modal="true" aria-label="AEGIS Cloud Laboratories">
+ <div class="aegis-lab-wrap">
+  <div class="aegis-lab-head">
+   <div><strong>AEGIS AI / CLOUD LABORATORIES</strong><div style="color:#91a7bf;font-size:12px">Integrated Computing Environment</div></div>
+   <button id="aegisLabClose">? ANA DASHBOARD'A D?N</button>
+  </div>
+  <div class="aegis-lab-grid">
+   <nav class="aegis-lab-menu" id="aegisLabMenu">
+    <button data-lab="cpu">CPU Architecture</button>
+    <button data-lab="nasm">NASM Assembly</button>
+    <button data-lab="memory">Memory Hierarchy</button>
+    <button data-lab="pipeline">Pipeline & Bus</button>
+    <button data-lab="digital_logic">Digital Logic</button>
+    <button data-lab="gpu_compute">GPU Compute</button>
+    <button data-lab="benchmark">Benchmark</button>
+    <button data-lab="system_self_test">System Self-Test</button>
+   </nav>
+   <section class="aegis-lab-content">
+    <h2 id="aegisLabTitle">CPU Architecture</h2>
+    <div id="aegisLabStatus">CLOUD API READY</div>
+    <div id="aegisLabFields"></div>
+    <button class="aegis-lab-run" id="aegisLabExecute">RUN LABORATORY</button>
+    <h3>EXECUTION RESULT</h3>
+    <pre id="aegisLabResult">Select a laboratory.</pre>
+   </section>
+  </div>
+ </div>
+</div>
+
+<script>
+(function(){
+const overlay=document.getElementById('aegisLabOverlay');
+if(!overlay || overlay.dataset.ready)return;
+overlay.dataset.ready='1';
+
+const configs={
+ cpu:{title:'CPU Architecture ? x86-64',fields:[
+  ['instruction','Instruction','select',['ADD','SUB','MUL','AND','OR','XOR','SHL','SHR','CMP'],'ADD'],
+  ['a','Operand A','number',null,'20'],['b','Operand B','number',null,'22']]},
+ nasm:{title:'NASM Assembly ? Safe Instruction Simulator',fields:[
+  ['source','Assembly source','textarea',null,'MOV RAX, 20\nADD RAX, 22\nINC RAX']]},
+ memory:{title:'Memory Hierarchy',fields:[
+  ['action','Action','select',['write','read'],'write'],
+  ['address','Memory address','number',null,'100'],
+  ['value','Value','number',null,'42']]},
+ pipeline:{title:'Pipeline & Bus',fields:[
+  ['instructions','Instructions (comma separated)','text',null,'ADD,SUB,AND,OR']]},
+ digital_logic:{title:'Digital Logic',fields:[
+  ['operation','Logic gate','select',['AND','OR','XOR','NAND','NOR','NOT','XNOR'],'AND'],
+  ['a','Input A','number',null,'1'],['b','Input B','number',null,'1']]},
+ gpu_compute:{title:'GPU Compute ? Cloud Simulator',fields:[
+  ['values','Numbers (comma separated)','text',null,'1,2,3,4,5,6,7,8']]},
+ benchmark:{title:'Benchmark Laboratory',fields:[]},
+ system_self_test:{title:'System Self-Test',fields:[]}
+};
+
+let current='cpu';
+
+function render(name){
+ if(!configs[name])return;
+ current=name;
+ const c=configs[name];
+ document.getElementById('aegisLabTitle').textContent=c.title;
+ document.getElementById('aegisLabStatus').textContent='READY ? CLOUD API';
+ const fields=document.getElementById('aegisLabFields');
+ fields.replaceChildren();
+
+ c.fields.forEach(([key,label,type,options,value])=>{
+  const l=document.createElement('label');
+  l.textContent=label;
+  const el=document.createElement(type==='textarea'?'textarea':type==='select'?'select':'input');
+  el.id='aegisField_'+key;
+  if(type==='number'||type==='text')el.type=type;
+  if(type==='select'){
+   options.forEach(v=>{
+    const o=document.createElement('option');
+    o.value=v;o.textContent=v;el.appendChild(o);
+   });
+  }
+  el.value=value;
+  fields.append(l,el);
+ });
+
+ document.querySelectorAll('#aegisLabMenu button').forEach(b=>
+  b.classList.toggle('selected',b.dataset.lab===name));
+ document.getElementById('aegisLabResult').textContent='Ready. Run the laboratory.';
+}
+
+function openLab(name){
+ render(configs[name]?name:'cpu');
+ overlay.classList.add('open');
+ document.body.style.overflow='hidden';
+}
+
+function closeLab(){
+ overlay.classList.remove('open');
+ document.body.style.overflow='';
+}
+
+document.getElementById('aegisLabClose').addEventListener('click',closeLab);
+
+document.getElementById('aegisLabMenu').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-lab]');
+ if(b)render(b.dataset.lab);
+});
+
+document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
+ const c=configs[current],payload={};
+ c.fields.forEach(([key,label,type])=>{
+  const el=document.getElementById('aegisField_'+key);
+  if(!el)return;
+  const v=el.value;
+  if(type==='number')payload[key]=Number(v);
+  else if(current==='pipeline'&&key==='instructions')
+   payload[key]=v.split(',').map(x=>x.trim()).filter(Boolean);
+  else if(current==='gpu_compute'&&key==='values')
+   payload[key]=v.split(',').map(Number);
+  else payload[key]=v;
+ });
+
+ const btn=document.getElementById('aegisLabExecute');
+ const result=document.getElementById('aegisLabResult');
+ const status=document.getElementById('aegisLabStatus');
+ btn.disabled=true;
+ status.textContent='EXECUTING ON RENDER CLOUD...';
+ result.textContent='Waiting for cloud response...';
+
+ try{
+  const response=await fetch('/api/labs/'+current+'/run',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'API request failed');
+  result.textContent=JSON.stringify(data,null,2);
+  status.textContent='CLOUD EXECUTION SUCCESS';
+ }catch(err){
+  result.textContent='ERROR: '+err.message;
+  status.textContent='EXECUTION FAILED';
+ }finally{btn.disabled=false;}
+});
+
+// Intercept the existing dashboard navigation before its old scroll handler.
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.nav button');
+ if(!b)return;
+
+ const clone=b.cloneNode(true);
+ clone.querySelectorAll('.ico').forEach(x=>x.remove());
+ const label=clone.textContent.trim();
+
+ const routes={
+  'CPU & Assembly':'cpu',
+  'Memory & Cache':'memory',
+  'Pipeline & Bus':'pipeline',
+  'Digital Logic':'digital_logic',
+  'GPU Compute':'gpu_compute',
+  'Benchmark & Self-Test':'system_self_test'
+ };
+
+ if(label==='OCR Intelligence'||label==='Explainable AI'){
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  alert(label+' cloud module is not enabled yet.');
+  return;
+ }
+
+ if(label==='Computing Modules'){
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  openLab('cpu');
+  return;
+ }
+
+ if(routes[label]){
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  openLab(routes[label]);
+ }
+},true);
+
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&overlay.classList.contains('open'))closeLab();
+});
+
+render('cpu');
+})();
+</script>
+<!-- AEGIS INTEGRATED LABS END -->
+
 </body>
 </html>
-<script>
-document.querySelectorAll(".nav button").forEach(button=>{
- button.addEventListener("click",()=>{
-  const label=button.textContent.trim();
-  const routes={
-   "CPU & Assembly":"cpu",
-   "Memory & Cache":"memory",
-   "Pipeline & Bus":"pipeline",
-   "Digital Logic":"digital_logic",
-   "GPU Compute":"gpu_compute",
-   "OCR Intelligence":"ocr",
-   "Explainable AI":"explainable_ai",
-   "Benchmark & Self-Test":"benchmark",
-   "Computing Modules":"cpu"
-  };
-  if(routes[label])location.href="/labs?lab="+routes[label];
- });
-});
-</script>
