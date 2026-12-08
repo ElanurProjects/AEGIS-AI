@@ -121,7 +121,7 @@ from cloud.lab_engine import run_lab
 async def list_labs():
     return {"labs":[
         "cpu","nasm","memory","pipeline","digital_logic",
-        "gpu_compute","benchmark","system_self_test","ocr"
+        "gpu_compute","benchmark","system_self_test","ocr","explainable_ai"
     ]}
 
 @app.post("/api/labs/{lab_name}/run")
@@ -130,8 +130,29 @@ async def execute_lab(lab_name: str, request: Request):
         payload = await request.json()
         if not isinstance(payload, dict):
             raise ValueError("JSON object required")
+
         result = run_lab(lab_name, payload)
-        return {"success":True,"laboratory":lab_name,"result":result}
+
+        normalized = lab_name.lower().replace("-", "_")
+        risk_score = result.get("risk_score") if isinstance(result, dict) else None
+        decision = result.get("risk_level", "COMPLETED") if isinstance(result, dict) else "COMPLETED"
+        severity = decision if decision in {"LOW", "MEDIUM", "HIGH", "CRITICAL"} else "NORMAL"
+
+        record = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "event_type": "LAB_EXECUTION",
+            "severity": severity,
+            "source": normalized.upper()[:30],
+            "decision": decision,
+            "risk_score": risk_score if isinstance(risk_score, int) and 0 <= risk_score <= 100 else 0
+        }
+        events.append(record)
+
+        async with event_condition:
+            event_condition.notify_all()
+
+        return {"success": True, "laboratory": lab_name, "result": result}
+
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception:
