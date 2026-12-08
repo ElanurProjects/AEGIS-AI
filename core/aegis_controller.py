@@ -1,0 +1,1279 @@
+﻿
+from threading import RLock
+from datetime import datetime
+import traceback
+
+
+class AegisController:
+    """
+    AEGIS AI - MASTER CONTROLLER
+
+    CPU, NASM Assembly, Digital Logic, Pipeline, Memory,
+    Stack, Heap, Bus, Interrupts, I/O, GPU and Security Lab.
+    """
+
+    def __init__(self):
+        self.lock = RLock()
+        self.events = []
+        self.initialized = False
+        self.components = {}
+
+        from core.security_logger import SecurityLogger
+        self.logger = SecurityLogger()
+
+        self._initialize()
+
+    # ==================================================
+    # LIVE CONSOLE
+    # ==================================================
+
+    def _console(self, module, event, severity="NORMAL", details=None):
+        details = details or {}
+
+        if not isinstance(details, dict):
+            details = {"message": str(details)}
+
+        details.setdefault("module", module)
+        details.setdefault("analysis_source", "LAB")
+
+        try:
+            self.logger.log_event(
+                event_type=event,
+                severity=severity,
+                details=details
+            )
+        except Exception as exc:
+            print(f"[AEGIS LOGGER ERROR] {exc}", flush=True)
+
+    # ==================================================
+    # INITIALIZATION
+    # ==================================================
+
+    def _initialize(self):
+        self._console("SYSTEM", "SYSTEM_INITIALIZATION_STARTED")
+
+        try:
+            from core.cpu_lab import CPULab
+            from core.digital_logic_lab import DigitalLogicLab
+            from core.pipeline_lab import PipelineLab
+            from core.memory_lab import MemoryLab
+            from core.stack_lab import StackLab
+            from core.heap_lab import HeapLab
+            from core.bus_model import BusModel
+            from core.interrupt_controller import InterruptController
+            from core.io_controller import IOController
+            from core.lab_runtime import LabRuntime
+            from core.gpu_compute_lab import GPUComputeLab
+            from core.security_lab import SecurityLab
+
+            self._console("MEMORY", "MODULE_INITIALIZING")
+            self.components["memory"] = MemoryLab()
+
+            self._console("DIGITAL_LOGIC", "MODULE_INITIALIZING")
+            self.components["digital_logic"] = DigitalLogicLab(64)
+
+            self._console("PIPELINE", "MODULE_INITIALIZING")
+            self.components["pipeline"] = PipelineLab()
+
+            self._console("BUS", "MODULE_INITIALIZING")
+            self.components["bus"] = BusModel()
+
+            self._console("INTERRUPTS", "MODULE_INITIALIZING")
+            self.components["interrupts"] = InterruptController()
+
+            self._console("IO", "MODULE_INITIALIZING")
+            self.components["io"] = IOController(
+                bus=self.components["bus"],
+                interrupt_controller=self.components["interrupts"]
+            )
+
+            self._console("GPU_COMPUTE", "MODULE_INITIALIZING")
+            self.components["gpu_compute"] = GPUComputeLab()
+
+            self._console("CPU", "MODULE_INITIALIZING")
+            self.components["cpu"] = CPULab(
+                memory=self.components["memory"],
+                digital_logic=self.components["digital_logic"]
+            )
+
+            # CPU ve controller ayni StackLab nesnesini kullanir.
+            self._console("STACK", "MODULE_INITIALIZING")
+            cpu_stack = getattr(self.components["cpu"], "stack", None)
+
+            if cpu_stack is None:
+                cpu_stack = StackLab(
+                    memory=self.components["memory"],
+                    stack_start=0x100000,
+                    stack_floor=0x80000
+                )
+                self.components["cpu"].stack = cpu_stack
+
+            self.components["stack"] = cpu_stack
+
+            self._console(
+                "STACK",
+                "STACK_CONNECTED_TO_CPU",
+                details={
+                    "shared_memory": True,
+                    "shared_stack_instance": True,
+                    "RSP": cpu_stack.sp,
+                    "RBP": cpu_stack.bp,
+                    "stack_start": cpu_stack.stack_start,
+                    "stack_floor": cpu_stack.stack_floor
+                }
+            )
+
+            self._console("HEAP", "MODULE_INITIALIZING")
+            self.components["heap"] = HeapLab(
+                memory=self.components["memory"],
+                heap_start=0x10000,
+                heap_limit=0x80000
+            )
+
+            self._console(
+                "HEAP",
+                "HEAP_CONNECTED_TO_MEMORY",
+                details={
+                    "shared_memory": True,
+                    "heap_start": 0x10000,
+                    "heap_limit": 0x80000
+                }
+            )
+
+            # Runtime: controller importu LabRuntime icinden yapilmaz.
+            self._console("RUNTIME", "MODULE_INITIALIZING")
+            self.components["runtime"] = LabRuntime()
+
+            self.components["runtime"].set_logger(
+                self.logger,
+                controller=self
+            )
+
+            self._console("RUNTIME", "CENTRAL_LOGGER_CONNECTED")
+
+            # SECURITY LAB
+            self._console("SECURITY", "MODULE_INITIALIZING")
+            self.components["security"] = SecurityLab(
+                logger=self.logger
+            )
+
+            self._console(
+                "SECURITY",
+                "SECURITY_LAB_CONNECTED",
+                details={
+                    "network_intelligence": True,
+                    "packet_analyzer": True,
+                    "ocr_service": True,
+                    "sha256_integrity": True
+                }
+            )
+
+            self._register_labs()
+
+            self.initialized = True
+
+            self._event("SYSTEM_INITIALIZED", "SUCCESS")
+
+            self._console(
+                "SYSTEM",
+                "SYSTEM_INITIALIZED",
+                details={
+                    "message": "All registered components initialized",
+                    "component_count": len(self.components)
+                }
+            )
+
+        except Exception as exc:
+            self._console(
+                "SYSTEM",
+                "SYSTEM_INITIALIZATION_FAILED",
+                "CRITICAL",
+                {
+                    "error": str(exc),
+                    "traceback": traceback.format_exc()
+                }
+            )
+            raise
+
+    # ==================================================
+    # LAB REGISTRATION
+    # ==================================================
+
+    def _register_labs(self):
+        runtime = self.components["runtime"]
+
+        for name in (
+            "cpu",
+            "memory",
+            "stack",
+            "heap",
+            "digital_logic",
+            "pipeline",
+            "bus",
+            "interrupts",
+            "io",
+            "gpu_compute",
+            "security"
+        ):
+            runtime.register(name, self.components[name])
+
+            self._console(
+                "RUNTIME",
+                "LAB_REGISTERED",
+                details={"lab": name}
+            )
+
+    # ==================================================
+    # COMPONENT ACCESS
+    # ==================================================
+
+    def get_component(self, name):
+        name = str(name).strip().lower()
+
+        if name not in self.components:
+            raise KeyError(f"Bileşen bulunamadı: {name}")
+
+        self._console(name.upper(), "COMPONENT_ACCESSED")
+        return self.components[name]
+
+    # ==================================================
+    # MODULE EXECUTION
+    # ==================================================
+
+    def run_module(self, name):
+        name = str(name).strip().lower()
+
+        aliases = {
+            "gpu": "gpu_compute",
+            "cpu_gpu": "gpu_compute",
+            "cpu/gpu": "gpu_compute",
+            "logic": "digital_logic",
+            "digital": "digital_logic",
+            "interrupt": "interrupts",
+            "input_output": "io",
+            "ram": "memory",
+            "security_lab": "security",
+            "cybersecurity": "security"
+        }
+
+        name = aliases.get(name, name)
+
+        if name not in self.components:
+            raise KeyError(f"AEGIS modülü bulunamadı: {name}")
+
+        if name in ("runtime", "stack", "heap", "security"):
+            return self.components[name].status()
+
+        self._console(name.upper(), "MODULE_EXECUTION_REQUESTED")
+
+        if name == "gpu_compute":
+            return self.execute_lab("gpu_compute", "run_all")
+
+        return self.execute_lab(name)
+
+    # ==================================================
+    # ASSEMBLY EXECUTION
+    # ==================================================
+
+    def execute_assembly(self, program, max_steps=10000):
+        with self.lock:
+            self._console("ASSEMBLY", "ASSEMBLY_EXECUTION_STARTED")
+
+            try:
+                result = self.components["cpu"].run_program(
+                    program,
+                    max_steps=max_steps
+                )
+
+                self._event(
+                    "ASSEMBLY_EXECUTED",
+                    "SUCCESS",
+                    {
+                        "instructions": result["instruction_count"],
+                        "cycles": result["cycles"]
+                    }
+                )
+
+                self._console(
+                    "ASSEMBLY",
+                    "ASSEMBLY_EXECUTION_COMPLETED",
+                    details={
+                        "instructions": result["instruction_count"],
+                        "cycles": result["cycles"]
+                    }
+                )
+                return result
+
+            except Exception as exc:
+                self._console(
+                    "ASSEMBLY",
+                    "ASSEMBLY_EXECUTION_FAILED",
+                    "CRITICAL",
+                    {
+                        "error": str(exc),
+                        "traceback": traceback.format_exc()
+                    }
+                )
+                raise
+
+    # ==================================================
+    # DIGITAL LOGIC
+    # ==================================================
+
+    def execute_alu(self, operation, a, b=0):
+        self._console(
+            "ALU",
+            "ALU_OPERATION_STARTED",
+            details={
+                "operation": operation,
+                "input_a": a,
+                "input_b": b
+            }
+        )
+
+        result = self.components["digital_logic"].alu(
+            operation, a, b
+        )
+
+        self._console(
+            "ALU",
+            "ALU_OPERATION_COMPLETED",
+            details={"result": str(result)}
+        )
+        return result
+
+    def execute_mux(self, inputs, select):
+        result = self.components["digital_logic"].mux(inputs, select)
+
+        self._console(
+            "MUX",
+            "MUX_OPERATION_COMPLETED",
+            details={"select": select, "result": str(result)}
+        )
+        return result
+
+    def execute_decoder(self, value, bits=3):
+        result = self.components["digital_logic"].decoder(value, bits)
+
+        self._console(
+            "DECODER",
+            "DECODER_OPERATION_COMPLETED",
+            details={
+                "input": value,
+                "bits": bits,
+                "result": str(result)
+            }
+        )
+        return result
+
+    def execute_encoder(self, inputs, priority=False):
+        logic = self.components["digital_logic"]
+
+        result = (
+            logic.priority_encoder(inputs)
+            if priority else logic.encoder(inputs)
+        )
+
+        self._console(
+            "ENCODER",
+            "ENCODER_OPERATION_COMPLETED",
+            details={"priority": priority, "result": str(result)}
+        )
+        return result
+
+    def execute_zero_detector(self, value):
+        result = self.components["digital_logic"].zero_detector(value)
+
+        self._console(
+            "ZERO_DETECTOR",
+            "ZERO_DETECTION_COMPLETED",
+            details={"input": value, "result": str(result)}
+        )
+        return result
+
+    # ==================================================
+    # MEMORY
+    # ==================================================
+
+    def memory_read(self, address, size=8):
+        self._console(
+            "MEMORY",
+            "MEMORY_READ_STARTED",
+            details={"address": hex(address), "size": size}
+        )
+
+        value = self.components["memory"].read_int(address, size)
+
+        self.components["bus"].transfer(
+            "RAM", "CPU", address, "READ", value
+        )
+
+        self._console(
+            "MEMORY",
+            "MEMORY_READ_COMPLETED",
+            details={"address": hex(address), "value": str(value)}
+        )
+        return value
+
+    def memory_write(self, address, value, size=8):
+        self._console(
+            "MEMORY",
+            "MEMORY_WRITE_STARTED",
+            details={
+                "address": hex(address),
+                "value": str(value),
+                "size": size
+            }
+        )
+
+        self.components["memory"].write_int(address, value, size)
+
+        self.components["bus"].transfer(
+            "CPU", "RAM", address, "WRITE", value
+        )
+
+        self._console(
+            "MEMORY",
+            "MEMORY_WRITE_COMPLETED",
+            details={"address": hex(address), "value": str(value)}
+        )
+        return True
+
+    def memory_status(self):
+        result = self.components["memory"].statistics()
+        self._console("MEMORY", "MEMORY_STATUS_REQUESTED")
+        return result
+
+    # ==================================================
+    # STACK
+    # ==================================================
+
+    def stack_push(self, value):
+        with self.lock:
+            stack = self.components["stack"]
+
+            self._console(
+                "STACK",
+                "STACK_PUSH_STARTED",
+                details={"value": str(value), "RSP": stack.sp}
+            )
+
+            try:
+                address = stack.push(value)
+
+                self._console(
+                    "STACK",
+                    "STACK_PUSH_COMPLETED",
+                    details={
+                        "value": str(value),
+                        "address": hex(address),
+                        "RSP": stack.sp,
+                        "RBP": stack.bp
+                    }
+                )
+                return address
+
+            except Exception as exc:
+                self._console(
+                    "STACK",
+                    "STACK_PUSH_FAILED",
+                    "WARNING",
+                    {"error": str(exc)}
+                )
+                raise
+
+    def stack_pop(self):
+        with self.lock:
+            stack = self.components["stack"]
+
+            self._console(
+                "STACK",
+                "STACK_POP_STARTED",
+                details={"RSP": stack.sp}
+            )
+
+            try:
+                value = stack.pop()
+
+                self._console(
+                    "STACK",
+                    "STACK_POP_COMPLETED",
+                    details={
+                        "value": str(value),
+                        "RSP": stack.sp,
+                        "RBP": stack.bp
+                    }
+                )
+                return value
+
+            except Exception as exc:
+                self._console(
+                    "STACK",
+                    "STACK_POP_FAILED",
+                    "WARNING",
+                    {"error": str(exc)}
+                )
+                raise
+
+    def stack_status(self):
+        result = self.components["stack"].status()
+        self._console("STACK", "STACK_STATUS_REQUESTED")
+        return result
+
+    def stack_reset(self):
+        with self.lock:
+            self.components["stack"].reset()
+            result = self.components["stack"].status()
+
+            self._console(
+                "STACK",
+                "STACK_RESET_COMPLETED",
+                details={
+                    "RSP": result["RSP"],
+                    "RBP": result["RBP"]
+                }
+            )
+            return result
+
+    # ==================================================
+    # HEAP
+    # ==================================================
+
+    def heap_allocate(self, size, tag=None):
+        with self.lock:
+            heap = self.components["heap"]
+
+            self._console(
+                "HEAP",
+                "HEAP_ALLOCATION_STARTED",
+                details={"size": size, "tag": tag}
+            )
+
+            try:
+                address = heap.allocate(size, tag=tag)
+
+                self._console(
+                    "HEAP",
+                    "HEAP_ALLOCATION_COMPLETED",
+                    details={
+                        "address": hex(address),
+                        "size": size,
+                        "tag": tag
+                    }
+                )
+                return address
+
+            except Exception as exc:
+                self._console(
+                    "HEAP",
+                    "HEAP_ALLOCATION_FAILED",
+                    "WARNING",
+                    {"size": size, "error": str(exc)}
+                )
+                raise
+
+    def heap_free(self, address):
+        with self.lock:
+            try:
+                result = self.components["heap"].free(address)
+
+                self._console(
+                    "HEAP",
+                    "HEAP_FREE_COMPLETED",
+                    details={"address": hex(int(address))}
+                )
+                return result
+
+            except Exception as exc:
+                self._console(
+                    "HEAP",
+                    "HEAP_FREE_FAILED",
+                    "WARNING",
+                    {"address": str(address), "error": str(exc)}
+                )
+                raise
+
+    def heap_write(self, address, data):
+        with self.lock:
+            result = self.components["heap"].write(address, data)
+
+            self._console(
+                "HEAP",
+                "HEAP_WRITE_COMPLETED",
+                details={
+                    "address": hex(int(address)),
+                    "size": len(data) if not isinstance(data, int) else 1
+                }
+            )
+            return result
+
+    def heap_read(self, address, size):
+        with self.lock:
+            result = self.components["heap"].read(address, size)
+
+            self._console(
+                "HEAP",
+                "HEAP_READ_COMPLETED",
+                details={
+                    "address": hex(int(address)),
+                    "size": size
+                }
+            )
+            return result
+
+    def heap_write_int(self, address, value, size=8):
+        with self.lock:
+            result = self.components["heap"].write_int(
+                address, value, size
+            )
+
+            self._console(
+                "HEAP",
+                "HEAP_WRITE_INT_COMPLETED",
+                details={
+                    "address": hex(int(address)),
+                    "value": str(value),
+                    "size": size
+                }
+            )
+            return result
+
+    def heap_read_int(self, address, size=8):
+        with self.lock:
+            result = self.components["heap"].read_int(address, size)
+
+            self._console(
+                "HEAP",
+                "HEAP_READ_INT_COMPLETED",
+                details={
+                    "address": hex(int(address)),
+                    "value": result,
+                    "size": size
+                }
+            )
+            return result
+
+    def heap_status(self):
+        result = self.components["heap"].status()
+        self._console("HEAP", "HEAP_STATUS_REQUESTED")
+        return result
+
+    # ==================================================
+    # MEMORY LAYOUT
+    # ==================================================
+
+    def memory_layout(self):
+        memory = self.components["memory"]
+        stack = self.components["stack"]
+        heap = self.components["heap"]
+
+        result = {
+            "ram": {
+                "start": 0,
+                "end": memory.ram_size,
+                "size": memory.ram_size
+            },
+            "heap": {
+                "start": heap.heap_start,
+                "end": heap.heap_limit,
+                "size": heap.heap_limit - heap.heap_start
+            },
+            "stack": {
+                "start": stack.stack_floor,
+                "end": stack.stack_start,
+                "size": stack.stack_start - stack.stack_floor,
+                "RSP": stack.sp,
+                "RBP": stack.bp
+            },
+            "shared_memory": (
+                self.components["cpu"].memory is memory
+                and stack.memory is memory
+                and heap.memory is memory
+            ),
+            "regions_overlap": heap.heap_limit > stack.stack_floor
+        }
+
+        self._console(
+            "MEMORY",
+            "MEMORY_LAYOUT_REQUESTED",
+            details={
+                "shared_memory": result["shared_memory"],
+                "regions_overlap": result["regions_overlap"]
+            }
+        )
+        return result
+
+    # ==================================================
+    # PIPELINE
+    # ==================================================
+
+    def execute_pipeline(self, program):
+        with self.lock:
+            self._console("PIPELINE", "PIPELINE_EXECUTION_STARTED")
+
+            try:
+                cpu = self.components["cpu"]
+                pipeline = self.components["pipeline"]
+
+                self._console(
+                    "PIPELINE",
+                    "CPU_EXECUTION_FOR_PIPELINE_STARTED"
+                )
+
+                cpu_result = cpu.run_program(program)
+                cpu_history = cpu.get_history()
+
+                self._console(
+                    "PIPELINE",
+                    "CPU_EXECUTION_HISTORY_CAPTURED",
+                    details={
+                        "instructions": len(cpu_history),
+                        "cycles": cpu_result.get("cycles", 0)
+                    }
+                )
+
+                result = pipeline.run(
+                    program,
+                    execution_history=cpu_history
+                )
+
+                result["cpu_execution"] = {
+                    "instructions": cpu_result.get("instruction_count", 0),
+                    "cycles": cpu_result.get("cycles", 0),
+                    "halted": cpu_result.get("halted", False)
+                }
+
+                self._event("PIPELINE_EXECUTED", "SUCCESS", result)
+
+                self._console(
+                    "PIPELINE",
+                    "PIPELINE_EXECUTION_COMPLETED",
+                    details={
+                        "cpu_execution_linked": result.get(
+                            "cpu_execution_linked"
+                        ),
+                        "cycles": result.get("cycles"),
+                        "instructions": result.get(
+                            "instructions_completed"
+                        ),
+                        "CPI": result.get("CPI"),
+                        "data_hazards": result.get("data_hazards"),
+                        "control_hazards": result.get("control_hazards"),
+                        "forwarding": result.get("forwarding_count"),
+                        "stalls": result.get("stalls"),
+                        "flushes": result.get("pipeline_flushes")
+                    }
+                )
+                return result
+
+            except Exception as exc:
+                self._console(
+                    "PIPELINE",
+                    "PIPELINE_EXECUTION_FAILED",
+                    "CRITICAL",
+                    {
+                        "error": str(exc),
+                        "traceback": traceback.format_exc()
+                    }
+                )
+                raise
+
+    # ==================================================
+    # INTERRUPTS
+    # ==================================================
+
+    def request_interrupt(self, vector, priority=1, source="SYSTEM"):
+        result = self.components["interrupts"].request_interrupt(
+            vector, priority, source
+        )
+
+        self._console(
+            "INTERRUPTS",
+            "INTERRUPT_REQUESTED",
+            details={
+                "vector": vector,
+                "priority": priority,
+                "source": source
+            }
+        )
+        return result
+
+    def process_interrupt(self):
+        result = self.components["interrupts"].handle_next()
+
+        self._event(
+            "INTERRUPT_PROCESSED",
+            "SUCCESS" if result.get("handled") else "INFO",
+            result
+        )
+
+        self._console(
+            "INTERRUPTS",
+            "INTERRUPT_PROCESSED",
+            details={"result": str(result)}
+        )
+        return result
+
+    # ==================================================
+    # I/O
+    # ==================================================
+
+    def register_io_device(
+        self, name, device_type, start_port, end_port=None
+    ):
+        from core.io_controller import IODevice
+
+        device = IODevice(name, device_type)
+
+        result = self.components["io"].register_device(
+            device, start_port, end_port
+        )
+
+        self._console(
+            "IO",
+            "IO_DEVICE_REGISTERED",
+            details={
+                "name": name,
+                "type": device_type,
+                "start_port": start_port,
+                "end_port": end_port
+            }
+        )
+        return result
+
+    def io_input(self, port):
+        result = self.components["io"].input(port)
+
+        self._console(
+            "IO",
+            "IO_INPUT_COMPLETED",
+            details={"port": port, "value": str(result)}
+        )
+        return result
+
+    def io_output(self, port, value):
+        result = self.components["io"].output(port, value)
+
+        self._console(
+            "IO",
+            "IO_OUTPUT_COMPLETED",
+            details={"port": port, "value": str(value)}
+        )
+        return result
+
+    def io_receive_interrupt(self, port, value):
+        result = self.components["io"].interrupt_input(port, value)
+
+        self._console(
+            "IO",
+            "IO_INTERRUPT_RECEIVED",
+            details={"port": port, "value": str(value)}
+        )
+        return result
+
+    # ==================================================
+    # RUNTIME
+    # ==================================================
+
+    def execute_lab(self, name, method=None, *args, **kwargs):
+        self._console(
+            "RUNTIME",
+            "LAB_EXECUTION_STARTED",
+            details={"lab": name, "method": method}
+        )
+
+        try:
+            result = self.components["runtime"].execute(
+                name, method, *args, **kwargs
+            )
+
+            self._console(
+                "RUNTIME",
+                "LAB_EXECUTION_COMPLETED",
+                details={"lab": name}
+            )
+            return result
+
+        except Exception as exc:
+            self._console(
+                "RUNTIME",
+                "LAB_EXECUTION_FAILED",
+                "CRITICAL",
+                {"lab": name, "error": str(exc)}
+            )
+            raise
+
+    # ==================================================
+    # SECURITY LAB
+    # ==================================================
+
+    def security_analyze_packet(self, packet):
+        with self.lock:
+            self._console(
+                "SECURITY",
+                "NETWORK_PACKET_ANALYSIS_STARTED",
+                details={"packet": str(packet)}
+            )
+
+            try:
+                result = self.components["security"].analyze_packet(
+                    packet
+                )
+
+                severity = result.get("severity", "LOW")
+                log_severity = {
+                    "HIGH": "CRITICAL",
+                    "MEDIUM": "WARNING",
+                    "LOW": "NORMAL"
+                }.get(severity, "NORMAL")
+
+                self._console(
+                    "SECURITY",
+                    "NETWORK_PACKET_ANALYSIS_COMPLETED",
+                    log_severity,
+                    {
+                        "risk_score": result.get("risk_score"),
+                        "severity": severity,
+                        "source_ip": result.get("source_ip"),
+                        "reasons": result.get("reasons", [])
+                    }
+                )
+                return result
+
+            except Exception as exc:
+                self._console(
+                    "SECURITY",
+                    "NETWORK_PACKET_ANALYSIS_FAILED",
+                    "CRITICAL",
+                    {"error": str(exc)}
+                )
+                raise
+
+    def security_analyze_image(self, image_path, language="eng+tur"):
+        self._console(
+            "SECURITY",
+            "OCR_IMAGE_ANALYSIS_STARTED",
+            details={"image": str(image_path)}
+        )
+
+        try:
+            result = self.components["security"].analyze_image(
+                image_path,
+                language=language
+            )
+
+            self._console(
+                "SECURITY",
+                "OCR_IMAGE_ANALYSIS_COMPLETED",
+                details={
+                    "image": str(image_path),
+                    "risk_level": result.get(
+                        "threat_analysis", {}
+                    ).get("risk_level", "UNKNOWN")
+                }
+            )
+            return result
+
+        except Exception as exc:
+            self._console(
+                "SECURITY",
+                "OCR_IMAGE_ANALYSIS_FAILED",
+                "CRITICAL",
+                {"error": str(exc), "image": str(image_path)}
+            )
+            raise
+
+    def security_analyze_text(self, text):
+        self._console(
+            "SECURITY",
+            "OCR_TEXT_ANALYSIS_STARTED"
+        )
+
+        try:
+            result = self.components["security"].analyze_text(text)
+
+            self._console(
+                "SECURITY",
+                "OCR_TEXT_ANALYSIS_COMPLETED",
+                details={
+                    "risk_level": result.get("risk_level", "UNKNOWN"),
+                    "risk_score": result.get("risk_score")
+                }
+            )
+            return result
+
+        except Exception as exc:
+            self._console(
+                "SECURITY",
+                "OCR_TEXT_ANALYSIS_FAILED",
+                "CRITICAL",
+                {"error": str(exc)}
+            )
+            raise
+
+    def security_create_baseline(self, filepath):
+        self._console(
+            "SECURITY",
+            "SHA256_BASELINE_STARTED",
+            details={"file": str(filepath)}
+        )
+
+        try:
+            result = self.components["security"].create_integrity_baseline(
+                filepath
+            )
+
+            self._console(
+                "SECURITY",
+                "SHA256_BASELINE_COMPLETED",
+                details=result
+            )
+            return result
+
+        except Exception as exc:
+            self._console(
+                "SECURITY",
+                "SHA256_BASELINE_FAILED",
+                "CRITICAL",
+                {"file": str(filepath), "error": str(exc)}
+            )
+            raise
+
+    def security_verify_integrity(self, filepath):
+        self._console(
+            "SECURITY",
+            "SHA256_VERIFICATION_STARTED",
+            details={"file": str(filepath)}
+        )
+
+        try:
+            result = self.components["security"].verify_integrity(
+                filepath
+            )
+
+            severity = (
+                "NORMAL" if result.get("intact") else "CRITICAL"
+            )
+
+            self._console(
+                "SECURITY",
+                "SHA256_VERIFICATION_COMPLETED",
+                severity,
+                result
+            )
+            return result
+
+        except Exception as exc:
+            self._console(
+                "SECURITY",
+                "SHA256_VERIFICATION_FAILED",
+                "WARNING",
+                {"file": str(filepath), "error": str(exc)}
+            )
+            raise
+
+    def security_status(self):
+        result = self.components["security"].status()
+
+        self._console(
+            "SECURITY",
+            "SECURITY_STATUS_REQUESTED"
+        )
+        return result
+
+    # ==================================================
+    # CENTRAL EVENTS
+    # ==================================================
+
+    def _event(self, name, status, details=None):
+        event = {
+            "event": name,
+            "status": status,
+            "details": details,
+            "timestamp": datetime.now().isoformat()
+        }
+
+        self.events.append(event)
+
+        self._console(
+            "CONTROLLER",
+            name,
+            "NORMAL" if status == "SUCCESS" else "WARNING",
+            {
+                "status": status,
+                "details": str(details)
+            }
+        )
+
+    def get_events(self):
+        return list(self.events)
+
+    # ==================================================
+    # SYSTEM STATUS
+    # ==================================================
+
+    def system_status(self):
+        statuses = {}
+
+        for name, component in self.components.items():
+            if hasattr(component, "status"):
+                try:
+                    statuses[name] = component.status()
+                except Exception as exc:
+                    statuses[name] = {
+                        "status": "ERROR",
+                        "error": str(exc)
+                    }
+
+        gpu = self.components.get("gpu_compute")
+
+        if gpu is not None and hasattr(gpu, "system_info"):
+            try:
+                statuses["gpu_compute"] = gpu.system_info()
+            except Exception as exc:
+                statuses["gpu_compute"] = {
+                    "status": "ERROR",
+                    "error": str(exc)
+                }
+
+        # Shared memory validation
+        try:
+            memory = self.components["memory"]
+            cpu = self.components["cpu"]
+            stack = self.components["stack"]
+            heap = self.components["heap"]
+
+            shared_memory = (
+                cpu.memory is memory
+                and stack.memory is memory
+                and heap.memory is memory
+            )
+
+            statuses["memory_layout"] = self.memory_layout()
+
+            statuses["shared_memory"] = {
+                "status": "OK" if shared_memory else "ERROR",
+                "shared": shared_memory
+            }
+
+        except Exception as exc:
+            statuses["shared_memory"] = {
+                "status": "ERROR",
+                "error": str(exc)
+            }
+
+        return {
+            "name": "AEGIS AI",
+            "version": "5.1",
+            "initialized": self.initialized,
+            "component_count": len(self.components),
+            "components": statuses,
+            "event_count": len(self.events)
+        }
+
+    # ==================================================
+    # HEALTH CHECK
+    # ==================================================
+
+    def health_check(self):
+        results = {}
+
+        for name, component in self.components.items():
+            try:
+                if hasattr(component, "status"):
+                    component.status()
+                elif name == "gpu_compute":
+                    component.system_info()
+
+                results[name] = True
+
+            except Exception as exc:
+                results[name] = {
+                    "healthy": False,
+                    "error": str(exc)
+                }
+
+                self._console(
+                    name.upper(),
+                    "HEALTH_CHECK_FAILED",
+                    "WARNING",
+                    {"error": str(exc)}
+                )
+
+        # Shared RAM verification
+        try:
+            memory = self.components["memory"]
+
+            shared = (
+                self.components["cpu"].memory is memory
+                and self.components["stack"].memory is memory
+                and self.components["heap"].memory is memory
+            )
+
+            results["shared_memory"] = shared
+
+            if not shared:
+                self._console(
+                    "MEMORY",
+                    "SHARED_MEMORY_CHECK_FAILED",
+                    "CRITICAL"
+                )
+
+        except Exception as exc:
+            results["shared_memory"] = {
+                "healthy": False,
+                "error": str(exc)
+            }
+
+        # Memory region boundaries
+        try:
+            layout = self.memory_layout()
+
+            boundaries_valid = (
+                layout["heap"]["end"] <= layout["stack"]["start"]
+                and layout["heap"]["start"] < layout["heap"]["end"]
+                and layout["stack"]["start"] < layout["stack"]["end"]
+            )
+
+            results["memory_boundaries"] = boundaries_valid
+
+        except Exception as exc:
+            results["memory_boundaries"] = {
+                "healthy": False,
+                "error": str(exc)
+            }
+
+        return {
+            "healthy": all(
+                value is True for value in results.values()
+            ),
+            "components": results
+        }
+
+
+# ======================================================
+# CENTRAL INSTANCE
+# ======================================================
+
+controller = AegisController()
+
+
+def get_controller():
+    return controller
+
+
+def system_status():
+    return controller.system_status()
+
+
+if __name__ == "__main__":
+    import json
+
+    print(
+        json.dumps(
+            controller.system_status(),
+            indent=4,
+            ensure_ascii=False,
+            default=str
+        )
+    )

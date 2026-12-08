@@ -1,0 +1,73 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.venv/
+.venv*/
+venv/
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+
+# Build artifacts
+build/
+dist/
+*.obj
+*.exe
+*.dll
+
+# Local security data
+aegis_security_log*.json
+aegis_security_log*.json.lock
+aegis_security_test.json*
+aegis_security_history.json
+aegis_system_log.json
+aegis_integrity*.json
+*.tmp
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Local test images and reports
+aegis_ocr_test.png
+reports/
+
+# Local maintenance scripts and backups
+fix_*.py
+integrate_*.py
+install_*.py
+update_health_center.py
+correct_event_filters.py
+terminal_monitor.py
+*_yedek.txt
+dashboard_copy.txt
+aegis_integrity_test.txt
+assembly_disassembly.txt
+
+# Local integrity data
+data/security_integrity_baselines.json
+aegis_integrity_test.txt
+
+# Local maintenance scripts and backups
+fix_*.py
+integrate_*.py
+install_*.py
+correct_event_filters.py
+update_health_center.py
+dashboard_copy.txt
+dashboard_yedek.txt
+assembly_disassembly.txt
+terminal_monitor.py
+
+# Backup files
+*.bak
+*.backup*
+*_backup*
+*_before_*

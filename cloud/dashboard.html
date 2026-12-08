@@ -1,0 +1,278 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AEGIS AI | Unified Security & Intelligence Platform</title>
+<style>
+:root{
+  --bg:#07111f;--panel:#0c1a2b;--panel2:#102238;--line:#1c3550;
+  --text:#e7f0fb;--muted:#8198b2;--cyan:#35c7e8;--blue:#438cff;
+  --green:#39d6a0;--yellow:#f4bd55;--red:#ff647c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 65% -20%,#15365b 0,transparent 45%),var(--bg);color:var(--text);font:14px "Segoe UI",Arial,sans-serif}
+.app{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
+.sidebar{background:#081522;border-right:1px solid var(--line);padding:24px 15px;display:flex;flex-direction:column;gap:24px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 8px}
+.logo{width:42px;height:42px;border:1px solid #2a7798;border-radius:12px;display:grid;place-items:center;color:var(--cyan);font-weight:900;font-size:21px;background:#0d2639;box-shadow:0 0 22px #1a9fc522}
+.brand strong{display:block;letter-spacing:2px;font-size:17px}
+.brand small{color:var(--muted);font-size:9px;letter-spacing:1.5px}
+.nav-title{font-size:10px;letter-spacing:1.8px;color:#58718d;padding:0 10px;margin-bottom:8px}
+.nav{display:grid;gap:5px}
+.nav button{border:1px solid transparent;background:transparent;color:#91a7bf;text-align:left;padding:11px 12px;border-radius:8px;cursor:pointer;font:inherit;display:flex;gap:11px;align-items:center}
+.nav button:hover,.nav button.active{background:#10283e;border-color:#214765;color:#eaf8ff}
+.nav button.active{box-shadow:inset 3px 0 var(--cyan)}
+.nav .ico{width:19px;text-align:center;color:var(--cyan)}
+.sidebar-foot{margin-top:auto;border:1px solid var(--line);background:#0b1b2b;border-radius:10px;padding:13px}
+.sidebar-foot small{color:var(--muted)}
+.main{padding:25px 30px 35px;min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:25px}
+.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2px;margin-bottom:7px}
+h1{font-size:23px;margin:0;font-weight:650;letter-spacing:.3px}
+.subtitle{color:var(--muted);margin-top:6px;font-size:12px}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:30px;padding:8px 12px;color:#a9bfd4;background:#0b1a2a;font-size:11px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;box-shadow:0 0 10px currentColor}
+.grid{display:grid;gap:15px}
+.status-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:15px}
+.card{background:linear-gradient(145deg,#102238,#0b1929);border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0;box-shadow:0 10px 30px #0002}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.card-head h3{font-size:12px;letter-spacing:1px;margin:0;color:#b9cce0;font-weight:600}
+.card-head span{font-size:10px;color:var(--muted)}
+.metric-label{font-size:11px;color:var(--muted)}
+.metric{font-size:29px;font-weight:650;margin:8px 0 4px;letter-spacing:-1px}
+.metric-note{font-size:10px;color:var(--muted)}
+.accent{color:var(--cyan)}.good{color:var(--green)}.warn{color:var(--yellow)}.bad{color:var(--red)}
+.content-grid{grid-template-columns:minmax(0,1.55fr) minmax(290px,.85fr);margin-bottom:15px}
+.event-list{display:grid;gap:8px;max-height:390px;overflow:auto}
+.event{display:grid;grid-template-columns:75px minmax(0,1fr) auto;gap:10px;align-items:center;background:#0a1726;border:1px solid #172e45;border-radius:8px;padding:11px}
+.event-time{font-size:10px;color:#7891aa}
+.event-name{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.event-meta{font-size:10px;color:var(--muted);margin-top:4px}
+.tag{font-size:9px;font-weight:700;letter-spacing:.6px;border-radius:5px;padding:5px 7px;background:#183047;color:#9eb5cc;white-space:nowrap}
+.tag.NORMAL{background:#12352f;color:var(--green)}.tag.WARNING{background:#3b301b;color:var(--yellow)}.tag.CRITICAL{background:#401f2a;color:var(--red)}
+.modules{grid-template-columns:repeat(4,minmax(0,1fr))}
+.module{background:#0a1929;border:1px solid var(--line);border-radius:9px;padding:14px;min-height:94px}
+.module b{display:block;font-size:12px;margin-bottom:8px}
+.module small{color:var(--muted);font-size:10px;line-height:1.5}
+.module .state{font-size:9px;color:var(--yellow);margin-top:9px;display:block}
+.module.connected .state{color:var(--green)}
+.bar{height:5px;background:#1b3045;border-radius:8px;overflow:hidden;margin-top:13px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:8px;transition:width .3s}
+.bottom-grid{grid-template-columns:1fr 1fr}
+.info-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #1a3046;font-size:11px}
+.info-row:last-child{border:0}.info-row span:first-child{color:var(--muted)}
+.empty{color:var(--muted);padding:25px;text-align:center;border:1px dashed #29435c;border-radius:8px;font-size:12px}
+.footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:#607a95;font-size:10px}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(max-width:1050px){.status-grid{grid-template-columns:repeat(2,1fr)}.modules{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{padding:13px;gap:13px}.nav{grid-template-columns:repeat(2,1fr)}.sidebar-foot{display:none}.main{padding:18px}.content-grid,.bottom-grid{grid-template-columns:1fr}.modules{grid-template-columns:repeat(2,1fr)}.topbar{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.status-grid{grid-template-columns:1fr 1fr}.metric{font-size:23px}.modules{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="logo">A</div><div><strong>AEGIS AI</strong><small>INTELLIGENCE PLATFORM</small></div></div>
+  <div>
+    <div class="nav-title">PLATFORM</div>
+    <nav class="nav">
+      <button class="active" data-target="overview"><span class="ico">◈</span>Overview</button>
+      <button data-target="security"><span class="ico">⬡</span>Security Intelligence</button>
+      <button data-target="events"><span class="ico">≋</span>Live Event Monitor</button>
+      <button data-target="modules"><span class="ico">▦</span>Computing Modules</button>
+    </nav>
+  </div>
+  <div>
+    <div class="nav-title">COMPUTER ARCHITECTURE</div>
+    <nav class="nav">
+      <button data-target="modules"><span class="ico">▣</span>CPU & Assembly</button>
+      <button data-target="modules"><span class="ico">▤</span>Memory & Cache</button>
+      <button data-target="modules"><span class="ico">⌘</span>Pipeline & Bus</button>
+      <button data-target="modules"><span class="ico">◇</span>Digital Logic</button>
+      <button data-target="modules"><span class="ico">▧</span>GPU Compute</button>
+    </nav>
+  </div>
+  <div>
+    <div class="nav-title">AI & OPERATIONS</div>
+    <nav class="nav">
+      <button data-target="modules"><span class="ico">◎</span>OCR Intelligence</button>
+      <button data-target="modules"><span class="ico">✧</span>Explainable AI</button>
+      <button data-target="modules"><span class="ico">✓</span>Benchmark & Self-Test</button>
+    </nav>
+  </div>
+  <div class="sidebar-foot"><div style="font-size:11px;margin-bottom:7px">AEGIS CORE</div><small id="sideStatus">Bağlantı kontrol ediliyor...</small></div>
+</aside>
+
+<main class="main" id="overview">
+  <header class="topbar">
+    <div><div class="eyebrow">UNIFIED SECURITY & INTELLIGENCE PLATFORM</div><h1>System Command Center</h1><div class="subtitle">AEGIS AI · Real-time security event visualization</div></div>
+    <div class="top-right"><div class="pill"><i class="dot" id="connectionDot"></i><span id="connectionText">CONNECTING</span></div><div class="pill" id="clock">--:--:--</div></div>
+  </header>
+
+  <section class="grid status-grid" id="security">
+    <div class="card"><div class="metric-label">INGEST API STATUS</div><div class="metric good" id="apiStatus">--</div><div class="metric-note">Local secure event endpoint</div><div class="bar"><i id="apiBar"></i></div></div>
+    <div class="card"><div class="metric-label">TOTAL EVENTS RECEIVED</div><div class="metric accent" id="totalEvents">0</div><div class="metric-note">Events received by this panel</div></div>
+    <div class="card"><div class="metric-label">WARNING EVENTS</div><div class="metric warn" id="warningEvents">0</div><div class="metric-note">Based on received event severity</div></div>
+    <div class="card"><div class="metric-label">CRITICAL EVENTS</div><div class="metric bad" id="criticalEvents">0</div><div class="metric-note">Based on received event severity</div></div>
+  </section>
+
+  <section class="grid content-grid">
+    <div class="card" id="events">
+      <div class="card-head"><h3>LIVE SECURITY EVENT STREAM</h3><span id="streamState">WAITING FOR EVENTS</span></div>
+      <div class="event-list" id="eventList"><div class="empty">Henüz olay alınmadı. AEGIS yerel uygulamasında bir analiz çalıştırıldığında olaylar burada görünecek.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>SECURITY INTELLIGENCE</h3><span>EVENT SUMMARY</span></div>
+      <div class="info-row"><span>Latest event</span><b id="latestEvent">—</b></div>
+      <div class="info-row"><span>Latest source</span><b id="latestSource">—</b></div>
+      <div class="info-row"><span>Latest decision</span><b id="latestDecision">—</b></div>
+      <div class="info-row"><span>Latest risk score</span><b id="latestRisk">—</b></div>
+      <div class="info-row"><span>Stream transport</span><b class="accent" id="transport">SSE</b></div>
+      <div class="info-row"><span>Data policy</span><b class="good">Allowlisted fields</b></div>
+    </div>
+  </section>
+
+  <section class="card" id="modules" style="margin-bottom:15px">
+    <div class="card-head"><h3>AEGIS COMPUTING & INTELLIGENCE MODULES</h3><span>INTEGRATION STATUS</span></div>
+    <div class="grid modules">
+      <div class="module"><b>CPU Architecture</b><small>x86-64 register and instruction laboratory</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>NASM Assembly Engine</b><small>Native assembly execution and analysis</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>Memory Hierarchy</b><small>RAM, cache, virtual memory and TLB</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>Pipeline & Bus</b><small>Instruction stages, hazards and bus model</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>Digital Logic</b><small>Logic operations and digital circuits</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>GPU Compute</b><small>Parallel computing laboratory</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>OCR Intelligence</b><small>Text extraction and visual threat analysis</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>Explainable AI</b><small>Evidence, decisions and recommendations</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>Benchmark Lab</b><small>Python, Assembly and subsystem tests</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>System Self-Test</b><small>Component health and integration checks</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module connected"><b>Security Event Bridge</b><small>Sanitized event forwarding over HTTP</small><span class="state">WEB API INTEGRATION</span></div>
+      <div class="module connected"><b>Live Web Dashboard</b><small>Event stream and security visualization</small><span class="state">ACTIVE IN THIS SESSION</span></div>
+    </div>
+  </section>
+
+  <section class="grid bottom-grid">
+    <div class="card"><div class="card-head"><h3>HOST TELEMETRY</h3><span>NOT YET CONNECTED</span></div>
+      <div class="info-row"><span>CPU utilization</span><b>Not transmitted</b></div>
+      <div class="info-row"><span>RAM utilization</span><b>Not transmitted</b></div>
+      <div class="info-row"><span>Assembly execution metrics</span><b>Not transmitted</b></div>
+      <div class="info-row"><span>Live packet capture</span><b>Not transmitted</b></div>
+    </div>
+    <div class="card"><div class="card-head"><h3>PLATFORM CONNECTION</h3><span>LOCAL DEVELOPMENT</span></div>
+      <div class="info-row"><span>Dashboard</span><b class="good">ONLINE</b></div>
+      <div class="info-row"><span>Event API</span><b id="apiConnection">Checking...</b></div>
+      <div class="info-row"><span>Event stream</span><b id="sseConnection">Connecting...</b></div>
+      <div class="info-row"><span>Deployment</span><b>LOCALHOST</b></div>
+    </div>
+  </section>
+  <footer class="footer"><span>AEGIS AI · UNIFIED SECURITY & INTELLIGENCE PLATFORM</span><span>LOCAL DEMO · SECURE EVENT INGESTION</span></footer>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let allEvents=[];
+function setConnection(ok){
+  $('connectionText').textContent=ok?'API ONLINE':'API OFFLINE';
+  $('connectionDot').style.background=ok?'var(--green)':'var(--red)';
+  $('sideStatus').textContent=ok?'Event API bağlantısı aktif':'Event API bağlantısı yok';
+  $('apiStatus').textContent=ok?'ONLINE':'OFFLINE';
+  $('apiStatus').className='metric '+(ok?'good':'bad');
+  $('apiBar').style.width=ok?'100%':'0%';
+  $('apiConnection').textContent=ok?'ONLINE':'OFFLINE';
+  $('apiConnection').className=ok?'good':'bad';
+}
+function unwrap(payload){
+  if(Array.isArray(payload))return payload;
+  if(payload&&Array.isArray(payload.events))return payload.events;
+  if(payload&&Array.isArray(payload.records))return payload.records;
+  return [];
+}
+function safeText(value,fallback='—'){
+  if(value===undefined||value===null||value==='')return fallback;
+  return String(value).replace(/[<>]/g,'');
+}
+function updateStats(){
+  const warnings=allEvents.filter(e=>String(e.severity||'').toUpperCase()==='WARNING').length;
+  const criticals=allEvents.filter(e=>String(e.severity||'').toUpperCase()==='CRITICAL').length;
+  $('totalEvents').textContent=allEvents.length;
+  $('warningEvents').textContent=warnings;
+  $('criticalEvents').textContent=criticals;
+  const latest=allEvents[0];
+  if(latest){
+    $('latestEvent').textContent=safeText(latest.event_type);
+    $('latestSource').textContent=safeText(latest.source);
+    $('latestDecision').textContent=safeText(latest.decision);
+    $('latestRisk').textContent=latest.risk_score===undefined?'—':safeText(latest.risk_score)+'/100';
+  }
+}
+function renderEvents(){
+  const list=$('eventList');
+  if(!allEvents.length){
+    list.innerHTML='<div class="empty">Henüz olay alınmadı. Yerel AEGIS uygulamasında analiz çalıştırıldığında olaylar burada görünecek.</div>';
+    return;
+  }
+  list.innerHTML=allEvents.slice(0,100).map(e=>{
+    const severity=safeText(e.severity,'UNKNOWN').toUpperCase();
+    const time=safeText(e.timestamp);
+    const name=safeText(e.event_type,'EVENT');
+    const source=safeText(e.source,'UNKNOWN');
+    const extra=[e.decision?'Decision: '+safeText(e.decision):'',e.risk_score!==undefined?'Risk: '+safeText(e.risk_score)+'/100':''].filter(Boolean).join(' · ');
+    return `<div class="event"><div class="event-time">${time}</div><div><div class="event-name">${name}</div><div class="event-meta">${source}${extra?' · '+extra:''}</div></div><span class="tag ${severity}">${severity}</span></div>`;
+  }).join('');
+}
+function mergeEvents(incoming){
+  for(const e of incoming){
+    const key=[e.timestamp,e.event_type,e.source,e.severity].join('|');
+    if(!allEvents.some(x=>[x.timestamp,x.event_type,x.source,x.severity].join('|')===key))allEvents.unshift(e);
+  }
+  allEvents=allEvents.slice(0,300);
+  updateStats();renderEvents();
+}
+async function loadHealth(){
+  try{
+    const r=await fetch('/api/health',{cache:'no-store'});
+    setConnection(r.ok);
+  }catch(e){setConnection(false);}
+}
+async function loadEvents(){
+  try{
+    const r=await fetch('/api/events?limit=100',{cache:'no-store'});
+    if(!r.ok)throw new Error('Events endpoint unavailable');
+    mergeEvents(unwrap(await r.json()));
+  }catch(e){$('streamState').textContent='EVENT API UNAVAILABLE';}
+}
+function connectStream(){
+  if(!window.EventSource){$('sseConnection').textContent='NOT SUPPORTED';return;}
+  const stream=new EventSource('/api/stream');
+  stream.onopen=()=>{
+    $('streamState').textContent='LIVE STREAM CONNECTED';
+    $('sseConnection').textContent='CONNECTED';
+    $('sseConnection').className='good';
+  };
+  stream.onmessage=event=>{
+    try{const data=JSON.parse(event.data);mergeEvents([data]);$('streamState').textContent='LIVE EVENT RECEIVED';}
+    catch(e){}
+  };
+  stream.onerror=()=>{
+    $('streamState').textContent='RECONNECTING...';
+    $('sseConnection').textContent='RECONNECTING';
+    $('sseConnection').className='warn';
+  };
+}
+document.querySelectorAll('.nav button').forEach(button=>{
+  button.addEventListener('click',()=>{
+    document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
+    button.classList.add('active');
+    const target=$(button.dataset.target);
+    if(target)target.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+});
+function tick(){$('clock').textContent=new Date().toLocaleString('tr-TR');}
+tick();setInterval(tick,1000);
+loadHealth();loadEvents();connectStream();
+setInterval(loadHealth,10000);
+setInterval(loadEvents,15000);
+</script>
+</body>
+</html>
