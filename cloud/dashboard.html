@@ -46,10 +46,10 @@ h1{font-size:23px;margin:0;font-weight:650;letter-spacing:.3px}
 .accent{color:var(--cyan)}.good{color:var(--green)}.warn{color:var(--yellow)}.bad{color:var(--red)}
 .content-grid{grid-template-columns:minmax(0,1.55fr) minmax(290px,.85fr);margin-bottom:15px}
 .event-list{display:grid;gap:8px;max-height:390px;overflow:auto}
-.event{display:grid;grid-template-columns:75px minmax(0,1fr) auto;gap:10px;align-items:center;background:#0a1726;border:1px solid #172e45;border-radius:8px;padding:11px}
-.event-time{font-size:10px;color:#7891aa}
-.event-name{font-size:12px;font-weight:600;overflow-wrap:anywhere}
-.event-meta{font-size:10px;color:var(--muted);margin-top:4px}
+.event{display:grid;grid-template-columns:minmax(135px,175px) minmax(0,1fr) auto;gap:12px;align-items:center;background:#0a1726;border:1px solid #172e45;border-radius:8px;padding:12px;min-width:0}
+.event-time{font-size:11px;color:#9ab1c9;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+.event-name{font-size:12px;font-weight:600;overflow-wrap:anywhere;min-width:0;line-height:1.5}
+.event-meta{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.5;overflow-wrap:anywhere}
 .tag{font-size:9px;font-weight:700;letter-spacing:.6px;border-radius:5px;padding:5px 7px;background:#183047;color:#9eb5cc;white-space:nowrap}
 .tag.NORMAL{background:#12352f;color:var(--green)}.tag.WARNING{background:#3b301b;color:var(--yellow)}.tag.CRITICAL{background:#401f2a;color:var(--red)}
 .modules{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -66,6 +66,7 @@ h1{font-size:23px;margin:0;font-weight:650;letter-spacing:.3px}
 .empty{color:var(--muted);padding:25px;text-align:center;border:1px dashed #29435c;border-radius:8px;font-size:12px}
 .footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:#607a95;font-size:10px}
 button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(max-width:760px){.event{grid-template-columns:minmax(0,1fr) auto}.event-time{grid-column:1/-1}.event-list{max-height:450px}}
 @media(max-width:1050px){.status-grid{grid-template-columns:repeat(2,1fr)}.modules{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{padding:13px;gap:13px}.nav{grid-template-columns:repeat(2,1fr)}.sidebar-foot{display:none}.main{padding:18px}.content-grid,.bottom-grid{grid-template-columns:1fr}.modules{grid-template-columns:repeat(2,1fr)}.topbar{align-items:flex-start;flex-direction:column}}
 @media(max-width:420px){.status-grid{grid-template-columns:1fr 1fr}.metric{font-size:23px}.modules{grid-template-columns:1fr 1fr}}
@@ -209,16 +210,23 @@ function updateStats(){
 function renderEvents(){
   const list=$('eventList');
   if(!allEvents.length){
-    list.innerHTML='<div class="empty">Henüz olay alınmadı. Yerel AEGIS uygulamasında analiz çalıştırıldığında olaylar burada görünecek.</div>';
+    list.innerHTML='<div class="empty">No events received yet. Events will appear here when AEGIS analyzes activity.</div>';
     return;
   }
   list.innerHTML=allEvents.slice(0,100).map(e=>{
     const severity=safeText(e.severity,'UNKNOWN').toUpperCase();
-    const time=safeText(e.timestamp);
+    const rawTime=safeText(e.timestamp);
+    const parsedTime=new Date(rawTime);
+    const time=Number.isNaN(parsedTime.getTime())
+      ? rawTime
+      : parsedTime.toLocaleString();
     const name=safeText(e.event_type,'EVENT');
     const source=safeText(e.source,'UNKNOWN');
-    const extra=[e.decision?'Decision: '+safeText(e.decision):'',e.risk_score!==undefined?'Risk: '+safeText(e.risk_score)+'/100':''].filter(Boolean).join(' · ');
-    return `<div class="event"><div class="event-time">${time}</div><div><div class="event-name">${name}</div><div class="event-meta">${source}${extra?' · '+extra:''}</div></div><span class="tag ${severity}">${severity}</span></div>`;
+    const extra=[
+      e.decision?'Decision: '+safeText(e.decision):'',
+      e.risk_score!==undefined?'Risk: '+safeText(e.risk_score)+'/100':''
+    ].filter(Boolean).join(' | ');
+    return `<div class="event"><div class="event-time">${time}</div><div><div class="event-name">${name}</div><div class="event-meta">${source}${extra?' | '+extra:''}</div></div><span class="tag ${severity}">${severity}</span></div>`;
   }).join('');
 }
 function mergeEvents(incoming){
@@ -300,7 +308,7 @@ setInterval(loadEvents,15000);
  <div class="aegis-lab-wrap">
   <div class="aegis-lab-head">
    <div><strong>AEGIS AI / CLOUD LABORATORIES</strong><div style="color:#91a7bf;font-size:12px">Integrated Computing Environment</div></div>
-   <button id="aegisLabClose">? ANA DASHBOARD'A D?N</button>
+   <button id="aegisLabClose">RETURN TO MAIN DASHBOARD</button>
   </div>
   <div class="aegis-lab-grid">
    <nav class="aegis-lab-menu" id="aegisLabMenu">
@@ -347,7 +355,7 @@ const configs={
  digital_logic:{title:'Digital Logic',fields:[
   ['operation','Logic gate','select',['AND','OR','XOR','NAND','NOR','NOT','XNOR'],'AND'],
   ['a','Input A','number',null,'1'],['b','Input B','number',null,'1']]},
- gpu_compute:{title:'GPU Compute ? Cloud Simulator',fields:[
+ gpu_compute:{title:'GPU Compute - Cloud Simulator',fields:[
   ['values','Numbers (comma separated)','text',null,'1,2,3,4,5,6,7,8']]},
  benchmark:{title:'Benchmark Laboratory',fields:[]},
  system_self_test:{title:'System Self-Test',fields:[]},
