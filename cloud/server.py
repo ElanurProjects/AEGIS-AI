@@ -112,3 +112,26 @@ async def stream(request: Request):
             "X-Accel-Buffering": "no",
         },
     )
+
+# AEGIS CLOUD LAB API
+from cloud.lab_engine import run_lab
+
+@app.get("/api/labs")
+async def list_labs():
+    return {"labs":[
+        "cpu","nasm","memory","pipeline","digital_logic",
+        "gpu_compute","benchmark","system_self_test"
+    ]}
+
+@app.post("/api/labs/{lab_name}/run")
+async def execute_lab(lab_name: str, request: Request):
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        result = run_lab(lab_name, payload)
+        return {"success":True,"laboratory":lab_name,"result":result}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception:
+        raise HTTPException(500, "Laboratory execution failed")
