@@ -276,3 +276,22 @@ setInterval(loadEvents,15000);
 </script>
 </body>
 </html>
+<script>
+document.querySelectorAll(".nav button").forEach(button=>{
+ button.addEventListener("click",()=>{
+  const label=button.textContent.trim();
+  const routes={
+   "CPU & Assembly":"cpu",
+   "Memory & Cache":"memory",
+   "Pipeline & Bus":"pipeline",
+   "Digital Logic":"digital_logic",
+   "GPU Compute":"gpu_compute",
+   "OCR Intelligence":"ocr",
+   "Explainable AI":"explainable_ai",
+   "Benchmark & Self-Test":"benchmark",
+   "Computing Modules":"cpu"
+  };
+  if(routes[label])location.href="/labs?lab="+routes[label];
+ });
+});
+</script>

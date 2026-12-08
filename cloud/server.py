@@ -135,3 +135,10 @@ async def execute_lab(lab_name: str, request: Request):
         raise HTTPException(400, str(exc))
     except Exception:
         raise HTTPException(500, "Laboratory execution failed")
+
+@app.get("/labs")
+async def cloud_laboratories():
+    labs_file = BASE_DIR / "labs.html"
+    if not labs_file.exists():
+        raise HTTPException(404, "Laboratories page not found")
+    return FileResponse(labs_file)

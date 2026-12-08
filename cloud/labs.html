@@ -1,0 +1,129 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AEGIS AI | Cloud Laboratories</title>
+<style>
+:root{--bg:#07111f;--panel:#102238;--line:#24415e;--cyan:#35c7e8;--text:#e7f0fb;--muted:#91a7bf}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Segoe UI,Arial}
+header{padding:22px 5%;background:#0b1b2c;border-bottom:1px solid var(--line)}
+header a{color:var(--cyan);text-decoration:none}main{max-width:1100px;margin:30px auto;padding:0 20px}
+h1{font-size:25px}.sub{color:var(--muted)}
+.layout{display:grid;grid-template-columns:250px 1fr;gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+nav{display:grid;gap:8px}button,select,input,textarea{font:inherit}
+nav button, .run{background:#15334d;color:var(--text);border:1px solid var(--line);padding:12px;border-radius:7px;cursor:pointer;text-align:left}
+nav button.active,.run{border-color:var(--cyan);background:#12445b}
+label{display:block;color:var(--muted);margin:14px 0 6px}
+input,select,textarea{width:100%;padding:11px;background:#071827;color:var(--text);border:1px solid var(--line);border-radius:7px}
+textarea{min-height:130px;resize:vertical;font-family:Consolas,monospace}
+.run{margin-top:18px;text-align:center;width:100%;font-weight:bold}
+pre{background:#061321;border:1px solid var(--line);padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:100px;color:#a9e8d4}
+.status{color:var(--cyan);font-size:12px}
+@media(max-width:700px){.layout{grid-template-columns:1fr}nav{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header><a href="/">← AEGIS COMMAND CENTER</a><h1>AEGIS AI · CLOUD LABORATORIES</h1><div class="sub">Cloud execution environment · Render API</div></header>
+<main>
+<div class="layout">
+<div class="card"><h3>LAB MODULES</h3><nav id="nav">
+<button data-lab="cpu">CPU Architecture</button>
+<button data-lab="nasm">NASM Assembly Simulator</button>
+<button data-lab="memory">Memory Hierarchy</button>
+<button data-lab="pipeline">Pipeline & Bus</button>
+<button data-lab="digital_logic">Digital Logic</button>
+<button data-lab="gpu_compute">GPU Compute</button>
+<button data-lab="benchmark">Benchmark Lab</button>
+<button data-lab="system_self_test">System Self-Test</button>
+<button data-lab="ocr" disabled>OCR Intelligence · Not enabled</button>
+<button data-lab="explainable_ai" disabled>Explainable AI · Not enabled</button>
+</nav></div>
+<div class="card">
+<h2 id="labTitle">CPU Architecture</h2>
+<div class="status" id="labStatus">CLOUD API READY</div>
+<div id="fields"></div>
+<button class="run" id="execute">RUN LABORATORY</button>
+<h3>EXECUTION RESULT</h3>
+<pre id="result">Select a laboratory and run a test.</pre>
+</div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const configs={
+cpu:{title:"CPU Architecture · x86-64",fields:[
+["instruction","Instruction","select",["ADD","SUB","MUL","AND","OR","XOR","SHL","SHR","CMP"],"ADD"],
+["a","Operand A","number",null,"20"],["b","Operand B","number",null,"22"]]},
+nasm:{title:"NASM Assembly · Safe Simulator",fields:[
+["source","Assembly source","textarea",null,"MOV RAX, 20\nADD RAX, 22\nINC RAX"]]},
+memory:{title:"Memory Hierarchy",fields:[
+["action","Action","select",["write","read"],"write"],
+["address","Memory address","number",null,"100"],
+["value","Value (0-255)","number",null,"42"]]},
+pipeline:{title:"Pipeline & Bus",fields:[
+["instructions","Instructions (comma separated)","text",null,"ADD,SUB,AND,OR"]]},
+digital_logic:{title:"Digital Logic",fields:[
+["operation","Logic gate","select",["AND","OR","XOR","NAND","NOR","NOT","XNOR"],"AND"],
+["a","Input A","number",null,"1"],["b","Input B","number",null,"1"]]},
+gpu_compute:{title:"GPU Compute · Parallel Simulator",fields:[
+["values","Numbers (comma separated)","text",null,"1,2,3,4,5,6,7,8"]]},
+benchmark:{title:"Benchmark Laboratory",fields:[]},
+system_self_test:{title:"System Self-Test",fields:[]}
+};
+let current="cpu";
+function render(name){
+ current=name;
+ const c=configs[name];if(!c)return;
+ $("labTitle").textContent=c.title;
+ $("labStatus").textContent="READY · CLOUD LAB";
+ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.lab===name));
+ $("fields").innerHTML="";
+ c.fields.forEach(([key,label,type,options,value])=>{
+  const wrap=document.createElement("div");
+  const l=document.createElement("label");l.textContent=label;wrap.appendChild(l);
+  let el;
+  if(type==="select"){
+   el=document.createElement("select");
+   options.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o)});
+   el.value=value;
+  }else if(type==="textarea"){
+   el=document.createElement("textarea");el.value=value;
+  }else{
+   el=document.createElement("input");el.type=type;el.value=value;
+  }
+  el.id="field_"+key;wrap.appendChild(el);$("fields").appendChild(wrap);
+ });
+ $("result").textContent="Ready. Press RUN LABORATORY.";
+}
+document.querySelectorAll("nav button:not([disabled])").forEach(b=>b.addEventListener("click",()=>render(b.dataset.lab)));
+$("execute").addEventListener("click",async()=>{
+ const c=configs[current],payload={};
+ c.fields.forEach(([key,label,type])=>{
+  const v=$("field_"+key).value;
+  if(current==="pipeline"&&key==="instructions")payload[key]=v.split(",").map(x=>x.trim()).filter(Boolean);
+  else if(current==="gpu_compute"&&key==="values")payload[key]=v.split(",").map(Number);
+  else if(type==="number")payload[key]=Number(v);
+  else payload[key]=v;
+ });
+ $("execute").disabled=true;$("labStatus").textContent="EXECUTING IN CLOUD...";
+ $("result").textContent="Waiting for cloud response...";
+ try{
+  const response=await fetch("/api/labs/"+current+"/run",{
+   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"API request failed");
+  $("result").textContent=JSON.stringify(data,null,2);
+  $("labStatus").textContent="EXECUTION SUCCESS";
+ }catch(e){
+  $("result").textContent="ERROR: "+e.message;
+  $("labStatus").textContent="EXECUTION FAILED";
+ }finally{$("execute").disabled=false;}
+});
+const initial=new URLSearchParams(location.search).get("lab");
+render(configs[initial]?initial:"cpu");
+</script>
+</body>
+</html>
