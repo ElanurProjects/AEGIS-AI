@@ -1,4 +1,4 @@
-﻿from cloud.native_threat import analyze_native_threat
+from cloud.native_threat import analyze_native_threat
 from typing import Any
 import time
 
@@ -102,6 +102,141 @@ def gpu(values=None):
     }
 
 
+
+def extract_live_url_features(raw_url):
+    """Extract supported UCI URL features; never fetch the submitted URL."""
+    import ipaddress
+    import json
+    import urllib.request
+    from urllib.parse import urlsplit
+    from datetime import datetime, timezone
+
+    if not isinstance(raw_url, str) or len(raw_url) > 2048:
+        return {"status": "INVALID_URL", "feature_mask": None}
+
+    try:
+        parsed = urlsplit(raw_url.strip())
+        if parsed.scheme.lower() not in ("http", "https"):
+            raise ValueError("Only HTTP and HTTPS URLs are accepted")
+        if not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Invalid URL host or credentials")
+
+        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+        ip_address = False
+
+        try:
+            ipaddress.ip_address(host)
+            ip_address = True
+        except ValueError:
+            pass
+
+        shorteners = {
+            "bit.ly", "tinyurl.com", "t.co", "goo.gl",
+            "ow.ly", "is.gd", "buff.ly", "cutt.ly",
+            "shorturl.at", "rebrand.ly", "lnkd.in"
+        }
+
+        shortener = host in shorteners
+        if not shortener:
+            shortener = any(host.endswith("." + item) for item in shorteners)
+
+        at_symbol = "@" in raw_url
+        after_scheme = raw_url.split("://", 1)[1]
+        double_slash = "//" in after_scheme
+
+        labels = host.split(".")
+        normalized_labels = labels[1:] if labels and labels[0] == "www" else labels
+        subdomain = len(normalized_labels) > 2
+        prefix_suffix = any("-" in label for label in labels[:-1])
+
+        features = {
+            "having_ip_address": ip_address,
+            "shortining_service": shortener,
+            "having_at_symbol": at_symbol,
+            "double_slash_redirecting": double_slash,
+            "prefix_suffix": prefix_suffix,
+            "having_sub_domain": subdomain
+        }
+
+        # Domain age/registration feature must come from RDAP,
+        # not from a guessed value.
+        if ip_address:
+            return {
+                "status": "DOMAIN_REGISTRATION_UNAVAILABLE",
+                "feature_mask": None,
+                "features": features,
+                "message": "An IP address has no domain registration record."
+            }
+
+        request = urllib.request.Request(
+            "https://rdap.org/domain/" + host,
+            headers={"Accept": "application/rdap+json",
+                     "User-Agent": "AEGIS-Threat-Intelligence/1.0"}
+        )
+
+        with urllib.request.urlopen(request, timeout=6) as response:
+            rdap = json.loads(response.read(1024 * 1024).decode("utf-8"))
+
+        expiration = None
+        for event in rdap.get("events", []):
+            if str(event.get("eventAction", "")).lower() in (
+                "expiration", "expire"
+            ):
+                value = event.get("eventDate")
+                if value:
+                    expiration = datetime.fromisoformat(
+                        value.replace("Z", "+00:00")
+                    )
+                    break
+
+        if expiration is None:
+            return {
+                "status": "REGISTRATION_DATA_INCOMPLETE",
+                "feature_mask": None,
+                "features": features,
+                "message": "RDAP did not provide a domain expiration date."
+            }
+
+        if expiration.tzinfo is None:
+            expiration = expiration.replace(tzinfo=timezone.utc)
+
+        remaining_days = (
+            expiration - datetime.now(timezone.utc)
+        ).total_seconds() / 86400
+
+        domain_registration_short = remaining_days <= 365
+        features["domain_registration_length_short"] = domain_registration_short
+
+        mask = 0
+        bit_mapping = [
+            "having_ip_address",
+            "shortining_service",
+            "having_at_symbol",
+            "double_slash_redirecting",
+            "prefix_suffix",
+            "having_sub_domain",
+            "domain_registration_length_short"
+        ]
+
+        for bit, name in enumerate(bit_mapping):
+            if features.get(name):
+                mask |= (1 << bit)
+
+        return {
+            "status": "EXTRACTED",
+            "feature_mask": mask,
+            "features": features,
+            "domain_expiration_days": round(remaining_days, 1),
+            "feature_mapping": "UCI phishing 8-bit mapping; bit 7 reserved"
+        }
+
+    except Exception as exc:
+        return {
+            "status": "FEATURE_EXTRACTION_FAILED",
+            "feature_mask": None,
+            "error": str(exc)[:250]
+        }
+
 def explainable_ai(payload):
     """
     NASM statistical threat engine is the decision source.
@@ -169,7 +304,16 @@ def explainable_ai(payload):
 
     evidence_score = min(100, score)
 
+    feature_extraction = None
+
+    if data.get("feature_mask") is None and data.get("url"):
+        feature_extraction = extract_live_url_features(data["url"])
+        data["feature_mask"] = feature_extraction.get("feature_mask")
+
     native_model = analyze_native_threat(data.get("feature_mask"))
+
+    if feature_extraction is not None:
+        native_model["feature_extraction"] = feature_extraction
     native_status = native_model.get("status")
     native_decision = (
         native_model.get("decision")
