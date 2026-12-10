@@ -410,3 +410,63 @@ async def aegis_threat_intelligence_status():
         "threat_intelligence": _AEGIS_THREAT_DATASET_STATUS
     }
 # END AEGIS_UCI_STARTUP_LOADER_V1
+
+
+# AEGIS LIVE THREAT INTELLIGENCE
+@app.get("/api/threat-intelligence/live-feed")
+async def aegis_live_threat_feed():
+    import asyncio
+    import urllib.request
+
+    feed_url = "https://openphish.com/feed.txt"
+
+    def fetch_feed():
+        request = urllib.request.Request(
+            feed_url,
+            headers={"User-Agent": "AEGIS-Threat-Intelligence/1.0"}
+        )
+        with urllib.request.urlopen(request, timeout=12) as response:
+            content = response.read(512 * 1024).decode("utf-8", errors="replace")
+        return [
+            line.strip() for line in content.splitlines()
+            if line.strip().startswith(("http://", "https://"))
+        ][:5]
+
+    try:
+        urls = await asyncio.to_thread(fetch_feed)
+    except Exception as exc:
+        return {
+            "success": False,
+            "source": "OpenPhish Community Feed",
+            "status": "FEED_UNAVAILABLE",
+            "error": str(exc)[:250],
+            "analyzed": 0,
+            "results": []
+        }
+
+    results = []
+
+    for url in urls:
+        try:
+            analysis = await asyncio.to_thread(
+                run_lab, "explainable_ai", {"url": url}
+            )
+            results.append({
+                "url": url,
+                "analysis": analysis
+            })
+        except Exception as exc:
+            results.append({
+                "url": url,
+                "status": "ANALYSIS_ERROR",
+                "error": str(exc)[:200]
+            })
+
+    return {
+        "success": True,
+        "source": "OpenPhish Community Feed",
+        "engine": "AEGIS NASM x86-64 Statistical Threat Engine",
+        "analyzed": len(results),
+        "results": results,
+        "note": "Live feed snapshot; only the first five feed entries are analyzed."
+    }
