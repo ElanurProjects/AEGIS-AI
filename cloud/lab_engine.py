@@ -1,3 +1,4 @@
+﻿from cloud.native_threat import analyze_native_threat
 from typing import Any
 import time
 
@@ -177,11 +178,13 @@ def explainable_ai(payload):
         recommendation = "No configured high-risk indicators were found; continue monitoring."
 
     evidence_count = len(findings)
+    native_model = analyze_native_threat(data.get("feature_mask"))
     confidence = min(99, 60 + evidence_count * 8) if evidence_count else 60
 
     return {
         "engine": "AEGIS Explainable Threat Analysis Engine",
         "model_type": "Transparent weighted rule-based analysis",
+        "statistical_model": native_model,
         "risk_score": score,
         "risk_level": level,
         "decision": level,
@@ -310,3 +313,4 @@ def run_lab(name, payload):
         raise ValueError("OCR requires an uploaded image. Use /api/ocr/analyze.")
 
     raise ValueError("Unknown laboratory")
+
