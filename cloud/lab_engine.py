@@ -375,6 +375,25 @@ def explainable_ai(payload):
             "training records before relying on a model decision."
         )
 
+    source_known_phishing = (
+        str(data.get("source", "")).upper() == "OPENPHISH"
+        and str(data.get("source_verdict", "")).upper() == "KNOWN_PHISHING"
+    )
+
+    model_risk_score = (
+        round(int(probability_bp) / 100)
+        if probability_bp is not None
+        and native_decision in ("BENIGN", "MALICIOUS")
+        else None
+    )
+
+    if source_known_phishing:
+        recommendation = (
+            "OpenPhish identifies this URL as a known phishing indicator. "
+            "Block access and investigate related activity. The NASM model "
+            "decision is retained separately."
+        )
+
     model_type = (
         "NASM x86-64 Naive Bayes log-space statistical model"
         if native_status == "EXECUTED"
@@ -385,14 +404,12 @@ def explainable_ai(payload):
         "engine": "AEGIS Explainable Threat Analysis Engine",
         "model_type": model_type,
         "statistical_model": native_model,
-        "decision": native_decision,
-        "risk_level": level,
-        "risk_score": (
-            round(int(probability_bp) / 100)
-            if probability_bp is not None
-            and native_decision in ("BENIGN", "MALICIOUS")
-            else None
-        ),
+        "decision": "KNOWN_PHISHING" if source_known_phishing else native_decision,
+        "model_decision": native_decision,
+        "source_verdict": "KNOWN_PHISHING" if source_known_phishing else data.get("source_verdict"),
+        "risk_level": "HIGH" if source_known_phishing else level,
+        "risk_score": 100 if source_known_phishing else model_risk_score,
+        "model_risk_score": model_risk_score,
         "evidence_score": evidence_score,
         "evidence_score_note": (
             "Explanatory indicator score only; not the NASM model probability."
@@ -400,13 +417,18 @@ def explainable_ai(payload):
         "evidence_count": len(findings),
         "findings": findings,
         "explanation": (
-            "The classification comes from the NASM statistical engine. "
-            "The listed evidence indicators are supplementary explanations."
-            if native_decision != "UNKNOWN"
-            else
-            "The NASM engine did not produce a supported classification. "
-            "Evidence indicators are shown separately and are not substituted "
-            "for a statistical model decision."
+            "OpenPhish lists this URL as a known phishing indicator. "
+            "This source verdict is separate from the NASM model output."
+            if source_known_phishing
+            else (
+                "The classification comes from the NASM statistical engine. "
+                "The listed evidence indicators are supplementary explanations."
+                if native_decision != "UNKNOWN"
+                else
+                "The NASM engine did not produce a supported classification. "
+                "Evidence indicators are shown separately and are not substituted "
+                "for a statistical model decision."
+            )
         ),
         "recommendation": recommendation
     }

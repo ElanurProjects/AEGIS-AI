@@ -449,7 +449,7 @@ async def aegis_live_threat_feed():
     for url in urls:
         try:
             analysis = await asyncio.to_thread(
-                run_lab, "explainable_ai", {"url": url}
+                run_lab, "explainable_ai", {"url": url, "source": "OPENPHISH", "source_verdict": "KNOWN_PHISHING"}
             )
             results.append({
                 "url": url,
