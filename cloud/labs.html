@@ -188,7 +188,7 @@ render(configs[initial]?initial:"cpu");
           cell(item.url),
           cell(decision),
           cell(analysis.risk_score ?? "N/A"),
-          cell(model.status || item.status || "N/A")
+          cell((model.status || item.status || "N/A") + (model.classification_quality ? " · " + model.classification_quality : ""))
         );
         rows.appendChild(tr);
       }

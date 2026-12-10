@@ -104,10 +104,12 @@ def gpu(values=None):
 
 
 def extract_live_url_features(raw_url):
-    """Extract supported UCI URL features; never fetch the submitted URL."""
+    """Extract URL features and distinguish complete from incomplete RDAP data."""
     import ipaddress
     import json
+    import time
     import urllib.request
+    import urllib.error
     from urllib.parse import urlsplit
     from datetime import datetime, timezone
 
@@ -122,112 +124,136 @@ def extract_live_url_features(raw_url):
             raise ValueError("Invalid URL host or credentials")
 
         host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        ip_address = False
-
         try:
             ipaddress.ip_address(host)
-            ip_address = True
+            is_ip = True
         except ValueError:
-            pass
+            is_ip = False
 
         shorteners = {
-            "bit.ly", "tinyurl.com", "t.co", "goo.gl",
-            "ow.ly", "is.gd", "buff.ly", "cutt.ly",
-            "shorturl.at", "rebrand.ly", "lnkd.in"
+            "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly",
+            "is.gd", "buff.ly", "cutt.ly", "shorturl.at",
+            "rebrand.ly", "lnkd.in"
         }
 
-        shortener = host in shorteners
-        if not shortener:
-            shortener = any(host.endswith("." + item) for item in shorteners)
-
-        at_symbol = "@" in raw_url
-        after_scheme = raw_url.split("://", 1)[1]
-        double_slash = "//" in after_scheme
-
-        labels = host.split(".")
-        normalized_labels = labels[1:] if labels and labels[0] == "www" else labels
-        subdomain = len(normalized_labels) > 2
-        prefix_suffix = any("-" in label for label in labels[:-1])
-
-        features = {
-            "having_ip_address": ip_address,
-            "shortining_service": shortener,
-            "having_at_symbol": at_symbol,
-            "double_slash_redirecting": double_slash,
-            "prefix_suffix": prefix_suffix,
-            "having_sub_domain": subdomain
-        }
-
-        # Domain age/registration feature must come from RDAP,
-        # not from a guessed value.
-        if ip_address:
-            return {
-                "status": "DOMAIN_REGISTRATION_UNAVAILABLE",
-                "feature_mask": None,
-                "features": features,
-                "message": "An IP address has no domain registration record."
-            }
-
-        request = urllib.request.Request(
-            "https://rdap.org/domain/" + host,
-            headers={"Accept": "application/rdap+json",
-                     "User-Agent": "AEGIS-Threat-Intelligence/1.0"}
+        shortener = any(
+            host == item or host.endswith("." + item)
+            for item in shorteners
         )
 
-        with urllib.request.urlopen(request, timeout=6) as response:
-            rdap = json.loads(response.read(1024 * 1024).decode("utf-8"))
-
-        expiration = None
-        for event in rdap.get("events", []):
-            if str(event.get("eventAction", "")).lower() in (
-                "expiration", "expire"
-            ):
-                value = event.get("eventDate")
-                if value:
-                    expiration = datetime.fromisoformat(
-                        value.replace("Z", "+00:00")
-                    )
-                    break
-
-        if expiration is None:
-            return {
-                "status": "REGISTRATION_DATA_INCOMPLETE",
-                "feature_mask": None,
-                "features": features,
-                "message": "RDAP did not provide a domain expiration date."
-            }
-
-        if expiration.tzinfo is None:
-            expiration = expiration.replace(tzinfo=timezone.utc)
-
-        remaining_days = (
-            expiration - datetime.now(timezone.utc)
-        ).total_seconds() / 86400
-
-        domain_registration_short = remaining_days <= 365
-        features["domain_registration_length_short"] = domain_registration_short
+        after_scheme = raw_url.strip().split("://", 1)[1]
+        labels = host.split(".")
+        features = {
+            "having_ip_address": is_ip,
+            "shortining_service": shortener,
+            "having_at_symbol": "@" in raw_url,
+            "double_slash_redirecting": "//" in after_scheme,
+            "prefix_suffix": any("-" in label for label in labels[:-1]),
+            "having_sub_domain": len(labels) > 2
+        }
 
         mask = 0
-        bit_mapping = [
+        bit_names = [
             "having_ip_address",
             "shortining_service",
             "having_at_symbol",
             "double_slash_redirecting",
             "prefix_suffix",
-            "having_sub_domain",
-            "domain_registration_length_short"
+            "having_sub_domain"
         ]
 
-        for bit, name in enumerate(bit_mapping):
-            if features.get(name):
-                mask |= (1 << bit)
+        for bit, name in enumerate(bit_names):
+            if features[name]:
+                mask |= 1 << bit
+
+        if is_ip:
+            return {
+                "status": "PARTIAL",
+                "feature_mask": mask,
+                "features": features,
+                "registration_feature": "UNKNOWN",
+                "classification_quality": "PROVISIONAL",
+                "message": "IP address has no domain RDAP registration period."
+            }
+
+        request_url = "https://rdap.org/domain/" + host
+        rdap = None
+        rdap_error = None
+
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    request_url,
+                    headers={
+                        "Accept": "application/rdap+json",
+                        "User-Agent": "AEGIS-Threat-Intelligence/1.0"
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=8) as response:
+                    body = response.read(1024 * 1024)
+                rdap = json.loads(body.decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                rdap_error = "RDAP HTTP " + str(exc.code)
+                if exc.code == 429 or 500 <= exc.code <= 599:
+                    time.sleep(attempt + 1)
+                    continue
+                break
+            except Exception as exc:
+                rdap_error = str(exc)[:200]
+                time.sleep(attempt + 1)
+
+        registration = None
+        expiration = None
+
+        if isinstance(rdap, dict):
+            for event in rdap.get("events", []):
+                action = str(event.get("eventAction", "")).lower()
+                value = event.get("eventDate")
+                if not value:
+                    continue
+                try:
+                    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    continue
+
+                if action in ("registration", "registered"):
+                    registration = dt
+                elif action in ("expiration", "expire"):
+                    expiration = dt
+
+        if registration is not None and expiration is not None:
+            registration_days = (expiration - registration).total_seconds() / 86400
+            if registration_days <= 0:
+                registration_known = False
+            else:
+                registration_known = True
+                short_registration = registration_days <= 365
+                features["domain_registration_length_short"] = short_registration
+                if short_registration:
+                    mask |= 1 << 6
+
+            if registration_known:
+                return {
+                    "status": "EXTRACTED",
+                    "feature_mask": mask,
+                    "features": features,
+                    "registration_period_days": round(registration_days, 1),
+                    "registration_feature": "KNOWN",
+                    "classification_quality": "COMPLETE",
+                    "feature_mapping": "UCI phishing feature mapping; bit 7 reserved"
+                }
 
         return {
-            "status": "EXTRACTED",
+            "status": "PARTIAL",
             "feature_mask": mask,
             "features": features,
-            "domain_expiration_days": round(remaining_days, 1),
-            "feature_mapping": "UCI phishing 8-bit mapping; bit 7 reserved"
+            "registration_feature": "UNKNOWN",
+            "classification_quality": "PROVISIONAL",
+            "rdap_error": rdap_error or "RDAP registration and expiration dates unavailable",
+            "message": "Bit 6 was not inferred; NASM result is provisional."
         }
 
     except Exception as exc:
@@ -236,6 +262,7 @@ def extract_live_url_features(raw_url):
             "feature_mask": None,
             "error": str(exc)[:250]
         }
+
 
 def explainable_ai(payload):
     """
@@ -314,6 +341,9 @@ def explainable_ai(payload):
 
     if feature_extraction is not None:
         native_model["feature_extraction"] = feature_extraction
+        native_model["classification_quality"] = feature_extraction.get(
+            "classification_quality", "UNKNOWN"
+        )
     native_status = native_model.get("status")
     native_decision = (
         native_model.get("decision")
