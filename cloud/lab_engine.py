@@ -335,7 +335,12 @@ def explainable_ai(payload):
 
     if data.get("feature_mask") is None and data.get("url"):
         feature_extraction = extract_live_url_features(data["url"])
-        data["feature_mask"] = feature_extraction.get("feature_mask")
+
+        # Never classify with an incomplete UCI feature vector.
+        if feature_extraction.get("classification_quality") == "COMPLETE":
+            data["feature_mask"] = feature_extraction.get("feature_mask")
+        else:
+            data["feature_mask"] = None
 
     native_model = analyze_native_threat(data.get("feature_mask"))
 
@@ -404,6 +409,11 @@ def explainable_ai(payload):
         "engine": "AEGIS Explainable Threat Analysis Engine",
         "model_type": model_type,
         "statistical_model": native_model,
+        "classification_quality": (
+            feature_extraction.get("classification_quality", "UNKNOWN")
+            if feature_extraction is not None
+            else native_model.get("classification_quality", "UNKNOWN")
+        ),
         "decision": "KNOWN_PHISHING" if source_known_phishing else native_decision,
         "model_decision": native_decision,
         "source_verdict": "KNOWN_PHISHING" if source_known_phishing else data.get("source_verdict"),
