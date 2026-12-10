@@ -139,7 +139,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     <div class="card-head"><h3>AEGIS COMPUTING & INTELLIGENCE MODULES</h3><span>INTEGRATION STATUS</span></div>
     <div class="grid modules">
       <div class="module"><b>CPU Architecture</b><small>x86-64 register and instruction laboratory</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>NASM Assembly Engine</b><small>Native assembly execution and analysis</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module"><b>NASM Assembly Engine</b><small>Safe x86-64 instruction simulation in the cloud lab</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
       <div class="module"><b>Memory Hierarchy</b><small>RAM, cache, virtual memory and TLB</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
       <div class="module"><b>Pipeline & Bus</b><small>Instruction stages, hazards and bus model</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
       <div class="module"><b>Digital Logic</b><small>Logic operations and digital circuits</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
@@ -321,6 +321,7 @@ setInterval(loadEvents,15000);
     <button data-lab="benchmark">Benchmark</button>
     <button data-lab="system_self_test">System Self-Test</button>
     <button data-lab="ocr">OCR Intelligence</button>
+    <button data-lab="explainable_ai">Explainable AI</button>
    </nav>
    <section class="aegis-lab-content">
     <h2 id="aegisLabTitle">CPU Architecture</h2>
@@ -359,7 +360,12 @@ const configs={
   ['values','Numbers (comma separated)','text',null,'1,2,3,4,5,6,7,8']]},
  benchmark:{title:'Benchmark Laboratory',fields:[]},
  system_self_test:{title:'System Self-Test',fields:[]},
- ocr:{title:'OCR Intelligence - Image Threat Analysis',fields:[]}
+ ocr:{title:'OCR Intelligence - Image Threat Analysis',fields:[]},
+ explainable_ai:{title:'Explainable AI - Evidence-Based Threat Analysis',fields:[
+  ['credential_request','Credential request evidence','select',['false','true'],'false'],
+  ['suspicious_url','Suspicious URL evidence','select',['false','true'],'false'],
+  ['urgency','Urgency language evidence','select',['false','true'],'false']
+ ]}
 };
 
 let current='cpu';
@@ -497,8 +503,10 @@ document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
   else if(current==='pipeline'&&key==='instructions')
    payload[key]=v.split(',').map(x=>x.trim()).filter(Boolean);
   else if(current==='gpu_compute'&&key==='values')
-   payload[key]=v.split(',').map(Number);
-  else payload[key]=v;
+    payload[key]=v.split(',').map(Number);
+   else if(current==='explainable_ai')
+    payload[key]=(v==='true');
+   else payload[key]=v;
  });
 
  const btn=document.getElementById('aegisLabExecute');
@@ -552,10 +560,12 @@ document.addEventListener('click',e=>{
  }
 
  if(label.includes('Explainable AI')){
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  alert('Explainable AI cloud module is not enabled yet.');
-  return;
+   e.preventDefault();
+   e.stopImmediatePropagation();
+   document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+   b.classList.add('active');
+   openLab('explainable_ai');
+   return;
  }
 
  if(label.includes('Computing Modules')){
