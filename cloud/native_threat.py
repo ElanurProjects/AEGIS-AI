@@ -72,3 +72,36 @@ def analyze_native_threat(feature_mask):
             "status": "NATIVE_EXECUTION_ERROR",
             "error": str(exc)[:300]
         }
+
+
+def add_training_record(feature_mask, label, source=1, split=0):
+    """Submit one validated 16-byte record to the native NASM dataset."""
+    if not 0 <= int(feature_mask) <= 255:
+        raise ValueError("feature_mask must be between 0 and 255")
+    if int(label) not in (0, 1):
+        raise ValueError("label must be 0 or 1")
+    if int(source) not in (1, 2, 3, 4):
+        raise ValueError("source must be between 1 and 4")
+    if int(split) not in (0, 1, 2):
+        raise ValueError("split must be 0, 1 or 2")
+
+    if platform.system() != "Linux":
+        raise RuntimeError("Linux runtime required")
+
+    library_path = Path(__file__).resolve().parent / "native" / "libaegis_threat.so"
+    lib = ctypes.CDLL(str(library_path))
+    function = lib.aegis_cloud_add_record_sysv
+    function.argtypes = [ctypes.c_void_p]
+    function.restype = ctypes.c_uint64
+
+    record = (ctypes.c_ubyte * 16)()
+    for i in range(8):
+        record[i] = (int(feature_mask) >> (8 * i)) & 255
+    record[8] = int(label)
+    record[9] = int(source)
+    record[10] = int(split)
+
+    result = int(function(ctypes.cast(record, ctypes.c_void_p)))
+    return {"accepted": result == 1, "result": result,
+            "feature_mask": int(feature_mask), "label": int(label),
+            "source": int(source), "split": int(split)}
