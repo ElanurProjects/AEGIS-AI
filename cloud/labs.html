@@ -125,5 +125,112 @@ $("execute").addEventListener("click",async()=>{
 const initial=new URLSearchParams(location.search).get("lab");
 render(configs[initial]?initial:"cpu");
 </script>
+<div id="AEGIS_LIVE_THREAT_PANEL" style="margin:24px auto;max-width:1200px;padding:22px;border:1px solid #34445b;border-radius:14px;background:#101a2b;color:#e8eef8;font-family:Arial,sans-serif">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div>
+      <h2 style="margin:0 0 7px">AEGIS LIVE THREAT INTELLIGENCE</h2>
+      <div style="color:#9fb1c9;font-size:13px">OpenPhish feed · NASM x86-64 analysis · 5-minute refresh</div>
+    </div>
+    <button id="aegisLiveRefresh" style="padding:10px 16px;border:0;border-radius:8px;background:#2563eb;color:white;cursor:pointer">REFRESH NOW</button>
+  </div>
+  <div id="aegisLiveStatus" style="margin:16px 0;color:#9fb1c9">Connecting to threat intelligence feed...</div>
+  <div id="aegisLiveSummary" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px"></div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;text-align:left;font-size:13px">
+      <thead><tr style="color:#9fb1c9;border-bottom:1px solid #34445b">
+        <th style="padding:10px">URL</th><th style="padding:10px">Decision</th><th style="padding:10px">Risk</th><th style="padding:10px">Model status</th>
+      </tr></thead>
+      <tbody id="aegisLiveRows"><tr><td colspan="4" style="padding:14px">Waiting for feed...</td></tr></tbody>
+    </table>
+  </div>
+  <div style="margin-top:12px;color:#8293aa;font-size:11px">Feed snapshot only. Automatic refresh runs while this dashboard page remains open.</div>
+</div>
+<script>
+(() => {
+  const endpoint = "/api/threat-intelligence/live-feed";
+  const status = document.getElementById("aegisLiveStatus");
+  const rows = document.getElementById("aegisLiveRows");
+  const summary = document.getElementById("aegisLiveSummary");
+  const button = document.getElementById("aegisLiveRefresh");
+  if (!status || !rows || !summary || !button) return;
+
+  const cell = (value) => {
+    const td = document.createElement("td");
+    td.style.cssText = "padding:11px;border-bottom:1px solid #26364c;overflow-wrap:anywhere";
+    td.textContent = value == null ? "N/A" : String(value);
+    return td;
+  };
+
+  async function refresh() {
+    button.disabled = true;
+    status.textContent = "Fetching live OpenPhish data and analyzing URLs...";
+    try {
+      const response = await fetch(endpoint, {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || data.status || "Feed request failed");
+      }
+
+      rows.replaceChildren();
+      const results = Array.isArray(data.results) ? data.results : [];
+      let malicious = 0, benign = 0, unknown = 0;
+
+      for (const item of results) {
+        const analysis = item.analysis || {};
+        const model = analysis.statistical_model || {};
+        const decision = analysis.decision || model.decision || "UNKNOWN";
+        if (decision === "MALICIOUS") malicious++;
+        else if (decision === "BENIGN") benign++;
+        else unknown++;
+
+        const tr = document.createElement("tr");
+        tr.append(
+          cell(item.url),
+          cell(decision),
+          cell(analysis.risk_score ?? "N/A"),
+          cell(model.status || item.status || "N/A")
+        );
+        rows.appendChild(tr);
+      }
+
+      if (!results.length) {
+        const tr = document.createElement("tr");
+        tr.appendChild(cell("No URLs returned by the feed."));
+        rows.appendChild(tr);
+      }
+
+      summary.replaceChildren();
+      for (const [label,value] of [
+        ["ANALYZED",results.length],
+        ["MALICIOUS",malicious],
+        ["BENIGN",benign],
+        ["UNKNOWN",unknown]
+      ]) {
+        const card = document.createElement("div");
+        card.style.cssText = "padding:12px 18px;border:1px solid #34445b;border-radius:9px;min-width:100px";
+        const strong = document.createElement("strong");
+        strong.style.cssText = "display:block;font-size:22px";
+        strong.textContent = String(value);
+        const small = document.createElement("span");
+        small.style.cssText = "font-size:10px;color:#9fb1c9";
+        small.textContent = label;
+        card.append(strong,small);
+        summary.appendChild(card);
+      }
+
+      status.textContent = "LIVE · " + (data.source || "Threat feed") +
+        " · Updated: " + new Date().toLocaleString();
+    } catch (error) {
+      status.textContent = "FEED ERROR: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener("click", refresh);
+  refresh();
+  setInterval(refresh, 300000);
+})();
+</script>
 </body>
 </html>
