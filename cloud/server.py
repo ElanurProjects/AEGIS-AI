@@ -1,4 +1,4 @@
-
+﻿
 import asyncio
 import hmac
 import os
@@ -24,6 +24,54 @@ app = FastAPI(
 
 events = deque(maxlen=MAX_EVENTS)
 event_condition = asyncio.Condition()
+# nasm_uci_dataset_loader_v1
+@app.on_event("startup")
+async def load_nasm_uci_training_dataset():
+    if os.name != "posix":
+        app.state.nasm_uci_records_loaded = 0
+        return
+
+    dataset_file = BASE_DIR / "native" / "uci_phishing_train.bin"
+    if not dataset_file.exists():
+        raise RuntimeError("NASM UCI training dataset is missing")
+
+    raw = dataset_file.read_bytes()
+    if len(raw) == 0 or len(raw) % 16 != 0:
+        raise RuntimeError("Invalid NASM UCI training dataset size")
+
+    from cloud.native_threat import add_training_record
+
+    loaded = 0
+    for offset in range(0, len(raw), 16):
+        record = raw[offset:offset+16]
+        mask = int.from_bytes(record[0:8], "little")
+        label = record[8]
+        source = record[9]
+        split = record[10]
+
+        if label not in (0, 1) or source not in (1, 2, 3, 4) or split != 0:
+            raise RuntimeError("Invalid NASM UCI training record")
+
+        result = add_training_record(mask, label, source, split)
+        if not result.get("accepted"):
+            raise RuntimeError("NASM rejected UCI startup training record")
+
+        loaded += 1
+
+    app.state.nasm_uci_records_loaded = loaded
+    app.state.nasm_uci_dataset_id = "uci-phishing-websites-327"
+
+
+@app.get("/api/threat-intelligence/status")
+async def nasm_threat_intelligence_status():
+    loaded = getattr(app.state, "nasm_uci_records_loaded", 0)
+    return {
+        "status": "READY" if loaded > 0 else "NOT_LOADED",
+        "dataset": getattr(app.state, "nasm_uci_dataset_id", None),
+        "training_records_loaded": loaded,
+        "engine": "AEGIS NASM x86-64 Naive Bayes"
+    }
+
 
 
 class SafeEvent(BaseModel):
@@ -290,3 +338,75 @@ async def cloud_laboratories():
         raise HTTPException(404, "Laboratories page not found")
     return FileResponse(labs_file)
 
+
+
+
+# AEGIS_UCI_STARTUP_LOADER_V1
+_AEGIS_THREAT_DATASET_STATUS = {
+    "status": "NOT_LOADED",
+    "dataset": "UCI Phishing Websites",
+    "training_records": 0,
+    "capacity": 4096
+}
+
+@app.on_event("startup")
+async def aegis_load_uci_threat_dataset():
+    global _AEGIS_THREAT_DATASET_STATUS
+    try:
+        import struct
+        from cloud.native_threat import add_training_record
+
+        dataset_path = Path(__file__).resolve().parent / "native" / "uci_phishing_train.bin"
+        raw = dataset_path.read_bytes()
+
+        if len(raw) % 16 != 0:
+            raise RuntimeError("Invalid training binary size")
+
+        count = len(raw) // 16
+        if count > 4096:
+            raise RuntimeError("NASM dataset capacity exceeded")
+
+        accepted = 0
+        for offset in range(0, len(raw), 16):
+            feature_mask, label, source_id, split_id = struct.unpack_from(
+                "<QBBB", raw, offset
+            )
+            result = add_training_record(
+                int(feature_mask),
+                int(label),
+                source=int(source_id),
+                split=int(split_id)
+            )
+            if result != 1:
+                raise RuntimeError(
+                    f"NASM rejected training record {accepted + 1}"
+                )
+            accepted += 1
+
+        _AEGIS_THREAT_DATASET_STATUS = {
+            "status": "LOADED",
+            "engine": "NASM x86-64 Naive Bayes log-space statistical model",
+            "dataset": "UCI Phishing Websites",
+            "training_records": accepted,
+            "capacity": 4096,
+            "binary_bytes": len(raw),
+            "validation_samples": 3537,
+            "held_out_test_samples": 3539
+        }
+    except Exception as exc:
+        _AEGIS_THREAT_DATASET_STATUS = {
+            "status": "LOAD_FAILED",
+            "error": str(exc),
+            "training_records": 0,
+            "capacity": 4096
+        }
+        print("AEGIS THREAT DATASET LOAD FAILED:", repr(exc), flush=True)
+
+
+@app.get("/api/threat-intelligence/status")
+async def aegis_threat_intelligence_status():
+    return {
+        "success": _AEGIS_THREAT_DATASET_STATUS.get("status") == "LOADED",
+        "threat_intelligence": _AEGIS_THREAT_DATASET_STATUS
+    }
+# END AEGIS_UCI_STARTUP_LOADER_V1

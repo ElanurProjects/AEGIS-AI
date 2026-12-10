@@ -1,0 +1,75 @@
+﻿{
+    "engine":  "NASM x86-64 Naive Bayes log-space statistical model",
+    "dataset":  "UCI Phishing Websites",
+    "uci_dataset_id":  327,
+    "doi":  "10.24432/C51W2X",
+    "license":  "CC BY 4.0",
+    "attribution":  "Rami Mohammad and Lee McCluskey",
+    "feature_mask_bits":  [
+                              "having_IP_Address",
+                              "Shortining_Service",
+                              "having_At_Symbol",
+                              "double_slash_redirecting",
+                              "Prefix_Suffix",
+                              "having_Sub_Domain",
+                              "Domain_registeration_length"
+                          ],
+    "split_counts":  {
+                         "train":  3979,
+                         "validation":  3537,
+                         "test":  3539,
+                         "total":  11055
+                     },
+    "class_counts":  {
+                         "train_benign":  2216,
+                         "train_phishing":  1763,
+                         "validation_benign":  1970,
+                         "validation_phishing":  1567,
+                         "test_benign":  1971,
+                         "test_phishing":  1568
+                     },
+    "validation":  {
+                       "samples":  3537,
+                       "classified":  3537,
+                       "unknown":  0,
+                       "coverage":  1.0,
+                       "overall_accuracy_unknown_counts_as_incorrect":  0.729431721798134,
+                       "selective_accuracy":  0.729431721798134,
+                       "confusion_matrix_classified_only":  {
+                                                                "true_positive":  1314,
+                                                                "true_negative":  1266,
+                                                                "false_positive":  704,
+                                                                "false_negative":  253
+                                                            },
+                       "precision":  0.6511397423191279,
+                       "recall":  0.8385449904275686,
+                       "f1":  0.7330543933054393,
+                       "brier_score":  0.1798403298077467,
+                       "expected_calibration_error":  0.023937828668363026,
+                       "probability_metrics_sample_count":  3537,
+                       "calibration_note":  "Evaluation only; no post-hoc probability calibration was applied."
+                   },
+    "test":  {
+                 "samples":  3539,
+                 "classified":  3539,
+                 "unknown":  0,
+                 "coverage":  1.0,
+                 "overall_accuracy_unknown_counts_as_incorrect":  0.725063577281718,
+                 "selective_accuracy":  0.725063577281718,
+                 "confusion_matrix_classified_only":  {
+                                                          "true_positive":  1319,
+                                                          "true_negative":  1247,
+                                                          "false_positive":  724,
+                                                          "false_negative":  249
+                                                      },
+                 "precision":  0.6456191874694077,
+                 "recall":  0.8411989795918368,
+                 "f1":  0.7305455552478538,
+                 "brier_score":  0.17842803794574738,
+                 "expected_calibration_error":  0.01926705283978526,
+                 "probability_metrics_sample_count":  3539,
+                 "calibration_note":  "Evaluation only; no post-hoc probability calibration was applied."
+             },
+    "training_binary_bytes":  63664,
+    "maximum_training_records":  4096
+}
