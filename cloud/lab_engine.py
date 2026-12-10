@@ -104,14 +104,13 @@ def gpu(values=None):
 
 def explainable_ai(payload):
     """
-    Evidence-based, rule-scored explainable threat assessment.
-    This is a transparent rule engine, not a trained ML model.
+    NASM statistical threat engine is the decision source.
+    Evidence scoring is retained only as an explanation aid.
     """
     evidence = payload.get("evidence", {})
     if not isinstance(evidence, dict):
         raise ValueError("evidence must be a JSON object")
 
-    # Accept evidence either inside evidence={} or at the top level.
     data = dict(payload)
     data.update(evidence)
 
@@ -153,9 +152,12 @@ def explainable_ai(payload):
         "The sender is marked as unknown.")
 
     try:
-        failed_logins = max(0, int(data.get("failed_logins", 0)))
+        failed_logins = int(data.get("failed_logins", 0))
     except (TypeError, ValueError):
         raise ValueError("failed_logins must be an integer")
+
+    if failed_logins < 0:
+        raise ValueError("failed_logins cannot be negative")
 
     add(failed_logins >= 5, 15,
         "REPEATED_LOGIN_FAILURES",
@@ -165,39 +167,74 @@ def explainable_ai(payload):
         "UNUSUAL_PORT",
         "An unusual network port indicator was supplied.")
 
-    score = min(100, score)
+    evidence_score = min(100, score)
 
-    if score >= 60:
-        level = "HIGH"
-        recommendation = "Isolate the affected activity and investigate the indicators."
-    elif score >= 30:
-        level = "MEDIUM"
-        recommendation = "Request additional verification and investigate the findings."
-    else:
-        level = "LOW"
-        recommendation = "No configured high-risk indicators were found; continue monitoring."
-
-    evidence_count = len(findings)
     native_model = analyze_native_threat(data.get("feature_mask"))
-    confidence = min(99, 60 + evidence_count * 8) if evidence_count else 60
+    native_status = native_model.get("status")
+    native_decision = (
+        native_model.get("decision")
+        if native_status == "EXECUTED"
+        else "UNKNOWN"
+    )
+
+    probability_bp = native_model.get(
+        "malicious_probability_basis_points"
+    )
+
+    if native_decision == "MALICIOUS":
+        level = "HIGH"
+        recommendation = (
+            "The NASM statistical model classified this record as malicious. "
+            "Investigate the indicators and contain affected activity."
+        )
+    elif native_decision == "BENIGN":
+        level = "LOW"
+        recommendation = (
+            "The NASM statistical model classified this record as benign. "
+            "Continue monitoring."
+        )
+    else:
+        level = "UNKNOWN"
+        recommendation = (
+            "The NASM model could not make a supported classification. "
+            "Provide a valid feature mask and ensure both classes have "
+            "training records before relying on a model decision."
+        )
+
+    model_type = (
+        "NASM x86-64 Naive Bayes log-space statistical model"
+        if native_status == "EXECUTED"
+        else "NASM statistical model unavailable or insufficient"
+    )
 
     return {
         "engine": "AEGIS Explainable Threat Analysis Engine",
-        "model_type": "Transparent weighted rule-based analysis",
+        "model_type": model_type,
         "statistical_model": native_model,
-        "risk_score": score,
+        "decision": native_decision,
         "risk_level": level,
-        "decision": level,
-        "confidence": confidence,
-        "evidence_count": evidence_count,
+        "risk_score": (
+            round(int(probability_bp) / 100)
+            if probability_bp is not None
+            and native_decision in ("BENIGN", "MALICIOUS")
+            else None
+        ),
+        "evidence_score": evidence_score,
+        "evidence_score_note": (
+            "Explanatory indicator score only; not the NASM model probability."
+        ),
+        "evidence_count": len(findings),
         "findings": findings,
         "explanation": (
-            "The decision is based on the weighted indicators listed in findings."
-            if findings else
-            "No configured threat indicators were detected in the supplied evidence."
+            "The classification comes from the NASM statistical engine. "
+            "The listed evidence indicators are supplementary explanations."
+            if native_decision != "UNKNOWN"
+            else
+            "The NASM engine did not produce a supported classification. "
+            "Evidence indicators are shown separately and are not substituted "
+            "for a statistical model decision."
         ),
-        "recommendation": recommendation,
-        "score_limit": 100
+        "recommendation": recommendation
     }
 
 
@@ -290,7 +327,7 @@ def run_lab(name, payload):
             "logic": logic("XOR", 1, 1)["output"] == 0,
             "pipeline": pipeline()["cycles"] == 8,
             "gpu": gpu([2, 3])["sum"] == 5,
-            "explainable_ai": xai["risk_score"] == 50,
+            "explainable_ai": xai["evidence_score"] == 50 and xai["risk_level"] == "UNKNOWN",
             "assembly": assembly("MOV RAX, 10\nADD RAX, 5")["registers"]["RAX"] == 15
         }
         return {

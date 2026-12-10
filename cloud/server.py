@@ -117,6 +117,54 @@ async def stream(request: Request):
 # AEGIS CLOUD LAB API
 from cloud.lab_engine import run_lab
 
+@app.post("/api/threat-intelligence/training-record")
+async def submit_threat_training_record(
+    request: Request,
+    x_aegis_token: str = Header(default="", alias="X-AEGIS-Token")
+):
+    if not TOKEN:
+        raise HTTPException(503, "AEGIS_INGEST_TOKEN is not configured")
+
+    if not hmac.compare_digest(x_aegis_token, TOKEN):
+        raise HTTPException(401, "Invalid or missing AEGIS token")
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+
+        required = ("feature_mask", "label")
+        if any(key not in payload for key in required):
+            raise ValueError("feature_mask and label are required")
+
+        from cloud.native_threat import add_training_record
+
+        result = add_training_record(
+            feature_mask=payload["feature_mask"],
+            label=payload["label"],
+            source=payload.get("source", 1),
+            split=payload.get("split", 0)
+        )
+
+        if not result.get("accepted"):
+            raise HTTPException(422, "NASM dataset rejected the record")
+
+        return {
+            "success": True,
+            "engine": "AEGIS NASM x86-64 Statistical Threat Engine",
+            "dataset": result
+        }
+
+    except HTTPException:
+        raise
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except Exception:
+        raise HTTPException(500, "NASM training record submission failed")
+
+
 @app.get("/api/labs")
 async def list_labs():
     return {"labs":[
