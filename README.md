@@ -1,21 +1,23 @@
 # AEGIS AI
+
 ### Intelligent Cybersecurity & Computer Architecture Platform
 
-[![Live System](https://img.shields.io/badge/AEGIS_AI-LIVE_DEMO-00C853?style=for-the-badge)](https://aegis-ai-u0xl.onrender.com)
+[Live System](https://aegis-ai-u0xl.onrender.com/)
 
-AEGIS AI is an integrated cybersecurity and computer architecture platform designed to combine intelligent threat analysis, explainable security decisions, OCR-based inspection, and low-level computing laboratories within a unified system.
+AEGIS AI is an integrated cybersecurity and computer architecture platform combining Assembly-powered security analysis, explainable threat intelligence, OCR-based inspection, and low-level computing laboratories within a unified environment.
+
+The platform integrates Python-based application services with a native NASM x86-64 Assembly engine, enabling low-level risk computation alongside security event processing, monitoring, and educational computer architecture experiments.
 
 ## System Architecture
 
-AEGIS AI combines a Python-based intelligence layer, a REST API backend, security event processing, and computer architecture laboratories.
-
 | Component | Technical Capabilities |
 |---|---|
-| AI Security Engine | Threat indicators, risk scoring and security classification |
-| Explainable AI | Weighted evidence analysis, findings and decision explanations |
-| OCR Intelligence | Image text extraction and security-oriented content analysis |
+| AI Security Engine | Threat indicators, Assembly-powered risk scoring and security classification |
+| NASM Risk Engine | Native x86-64 Assembly calculations and security decision operations |
+| Explainable AI | Weighted evidence analysis, risk assessment and transparent decision explanations |
+| OCR Intelligence | Image text extraction and security-oriented content inspection |
 | CPU Architecture | x86-64 registers, ALU operations, flags and instruction execution |
-| NASM Assembly | x86-64 Assembly development and native execution in the local environment |
+| NASM Assembly | Native Assembly development, compilation and execution in the local environment |
 | Memory Laboratory | Address-based memory operations and memory hierarchy concepts |
 | Digital Logic | Boolean operations, logic gates and binary computation |
 | Pipeline Laboratory | Instruction stages, execution flow and pipeline analysis |
@@ -24,9 +26,9 @@ AEGIS AI combines a Python-based intelligence layer, a REST API backend, securit
 
 ## Core Technologies
 
-- **Python** — Core intelligence, security analysis and laboratory logic
-- **NASM x86-64** — Assembly language and low-level CPU operations
-- **C / Native Integration** — Low-level computing integration
+- **Python** — Application logic, security orchestration and laboratory services
+- **NASM x86-64** — Native Assembly engine and low-level security computations
+- **Native DLL Integration** — Connecting Assembly routines with the Python application
 - **FastAPI** — REST API and cloud service layer
 - **Tesseract OCR** — Image text recognition
 - **JavaScript, HTML & CSS** — Interactive web dashboard
@@ -36,20 +38,25 @@ AEGIS AI combines a Python-based intelligence layer, a REST API backend, securit
 ## Security Intelligence Workflow
 
 1. Collect security evidence and input data.
-2. Analyze threat indicators using the intelligence engine.
-3. Calculate risk scores and classify security findings.
-4. Generate explainable decisions and recommendations.
-5. Publish security events to the centralized SOC monitoring system.
+2. Extract and evaluate threat indicators.
+3. Execute Assembly-powered risk calculations.
+4. Classify security findings and generate risk scores.
+5. Produce explainable decisions using weighted evidence analysis.
+6. Publish security events to the centralized SOC monitoring system.
 
 ## Computer Architecture & Computing Labs
 
 The architecture environment explores the relationship between software and low-level computer organization through CPU instruction execution, x86-64 Assembly, registers, flags, memory operations, digital logic, instruction pipelines and parallel computation.
 
-The local environment supports native NASM execution. Cloud laboratories provide browser-accessible educational computing simulations.
+The local environment supports native NASM x86-64 compilation and execution through the integrated Assembly engine.
+
+Cloud laboratories provide browser-accessible educational computing simulations for exploring CPU operations, memory concepts, digital logic, pipelines, GPU workloads and other computing topics.
 
 ## Deployment
 
-The cloud application is containerized with Docker and deployed using Render. FastAPI provides the backend endpoints consumed by the interactive dashboard.
+The cloud application is containerized with Docker and deployed using Render. FastAPI provides backend endpoints consumed by the interactive web dashboard.
+
+The platform combines local native computing capabilities with cloud-accessible security monitoring and educational laboratory services.
 
 ---
 
