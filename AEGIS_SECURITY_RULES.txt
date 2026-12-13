@@ -1,0 +1,2788 @@
+AEGIS SECURITY RULES - SOURCE EXTRACTION
+
+========== core\security_intelligence.py ==========
+
+import time
+from collections import defaultdict, deque
+from datetime import datetime
+
+
+class SecurityIntelligence:
+
+    def __init__(self, logger=None):
+        self.logger = logger
+        self.events = deque(maxlen=5000)
+        self.connections = defaultdict(int)
+        self.port_activity = defaultdict(set)
+        self.packet_count = 0
+        self.window_start = time.time()
+
+    def analyze_packet(self, packet):
+        if not isinstance(packet, dict):
+            raise TypeError("Packet dictionary olmalidir.")
+
+        src = str(packet.get("src_ip", "unknown"))
+        dst = str(packet.get("dst_ip", "unknown"))
+        protocol = str(packet.get("protocol", "UNKNOWN")).upper()
+
+        try:
+            port = int(packet.get("dst_port", 0))
+            size = int(packet.get("size", 0))
+        except (TypeError, ValueError):
+            port, size = 0, 0
+
+        risk = 0
+        reasons = []
+
+        if protocol not in ("TCP", "UDP", "ICMP", "UNKNOWN"):
+            risk += 20
+            reasons.append("Unusual protocol")
+
+        if port in (23, 445, 3389, 4444, 5555):
+            risk += 20
+            reasons.append("Sensitive destination port")
+
+        if size > 9000:
+            risk += 15
+            reasons.append("Unusually large packet")
+
+        self.connections[src] += 1
+        self.port_activity[src].add(port)
+        self.packet_count += 1
+
+        if len(self.port_activity[src]) >= 20:
+            risk += 35
+            reasons.append("Possible port scanning behavior")
+
+        if self.connections[src] >= 100:
+            risk += 20
+            reasons.append("High packet volume")
+
+        risk = min(risk, 100)
+
+        if risk >= 60:
+            severity = "HIGH"
+        elif risk >= 30:
+            severity = "MEDIUM"
+        else:
+            severity = "LOW"
+
+        event = {
+            "timestamp": datetime.now().astimezone().isoformat(),
+            "event_type": "NETWORK_SECURITY_ANALYSIS",
+            "source_ip": src,
+            "destination_ip": dst,
+            "protocol": protocol,
+            "destination_port": port,
+            "packet_size": size,
+            "risk_score": risk,
+            "severity": severity,
+            "reasons": reasons,
+            "analysis_source": str(
+                packet.get("analysis_source", "LAB")
+            ).upper()
+        }
+
+        self.events.append(event)
+
+        if severity != "LOW":
+            self.save_event(event)
+
+        return event
+
+    def save_event(self, event):
+        if self.logger is None:
+            print("[SECURITY] Logger not connected:", event, flush=True)
+            return False
+
+        severity_map = {
+            "HIGH": "CRITICAL",
+            "MEDIUM": "WARNING",
+            "LOW": "NORMAL"
+        }
+
+        try:
+            self.logger.log_event(
+                event_type="NETWORK_THREAT_DETECTED",
+                severity=severity_map.get(
+                    event.get("severity"), "WARNING"
+                ),
+                details=event
+            )
+            return True
+        except Exception as error:
+            print("[SECURITY LOGGER ERROR]", error, flush=True)
+            return False
+
+    def analyze_pcap(self, filepath):
+        try:
+            from scapy.all import rdpcap, IP, TCP, UDP
+        except ImportError:
+            raise RuntimeError(
+                "PCAP icin: py -m pip install scapy"
+            )
+
+        packets = rdpcap(str(filepath))
+        results = []
+
+        for packet in packets:
+            if IP not in packet:
+                continue
+
+            protocol = "OTHER"
+            src_port = 0
+            dst_port = 0
+
+            if TCP in packet:
+                protocol = "TCP"
+                src_port = int(packet[TCP].sport)
+                dst_port = int(packet[TCP].dport)
+            elif UDP in packet:
+                protocol = "UDP"
+                src_port = int(packet[UDP].sport)
+                dst_port = int(packet[UDP].dport)
+
+            results.append(self.analyze_packet({
+                "src_ip": packet[IP].src,
+                "dst_ip": packet[IP].dst,
+                "src_port": src_port,
+                "dst_port": dst_port,
+                "protocol": protocol,
+                "size": len(packet),
+                "analysis_source": "LAB"
+            }))
+
+        return {
+            "packets_analyzed": len(results),
+            "alerts": sum(
+                item["severity"] != "LOW" for item in results
+            ),
+            "results": results
+        }
+
+    def summary(self):
+        events = list(self.events)
+
+        return {
+            "module": "AEGIS SECURITY INTELLIGENCE",
+            "packets_analyzed": self.packet_count,
+            "events": len(events),
+            "high": sum(e["severity"] == "HIGH" for e in events),
+            "medium": sum(e["severity"] == "MEDIUM" for e in events),
+            "low": sum(e["severity"] == "LOW" for e in events)
+        }
+
+========== core\packet_analyzer.py ==========
+from collections import defaultdict, deque
+from datetime import datetime, timezone
+from threading import RLock
+import time
+
+
+class AegisPacketAnalyzer:
+    """
+    AEGIS AI - Network Feature Extraction Engine
+
+    Gerçek ağ paketlerinden mimari analiz için özellik çıkarır.
+
+    - Paket içeriklerini saklamaz.
+    - Kaynak IP bazında paket hızını hesaplar.
+    - TCP RST göstergelerini takip eder.
+    - Hedef portları değerlendirir.
+    - LIVE ve LAB kaynaklarını ayırır.
+
+    Not:
+    TCP RST sayısı başarısız bağlantıların kesin kanıtı değildir.
+    Bu değer bağlantı sıfırlama göstergesi olarak kullanılır.
+    """
+
+    WINDOW_SECONDS = 1.0
+    FAILURE_WINDOW_SECONDS = 10.0
+
+    COMMON_SERVICE_PORTS = {
+        20, 21, 22, 23, 25, 53, 67, 68, 80, 110, 123,
+        143, 161, 162, 389, 443, 445, 465, 587, 993,
+        995, 1433, 3306, 3389, 5432, 5353, 5355,
+        5900, 8080, 8443, 8888, 1900
+    }
+
+    def __init__(self):
+
+        self.packet_windows = defaultdict(deque)
+        self.failure_windows = defaultdict(deque)
+
+        self.total_analyzed = 0
+        self.live_analyzed = 0
+        self.lab_analyzed = 0
+
+        self.last_analysis = None
+
+        self.lock = RLock()
+
+    # -------------------------------------------------
+    # SAFE CONVERSION
+    # -------------------------------------------------
+
+    @staticmethod
+    def _safe_int(value, default=0):
+
+        try:
+            return int(value)
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+    @staticmethod
+    def _get_source(packet):
+
+        return str(
+            packet.get("source_ip", "UNKNOWN")
+        )
+
+    @staticmethod
+    def _get_protocol(packet):
+
+        return str(
+            packet.get("protocol", "OTHER")
+        ).upper()
+
+    # -------------------------------------------------
+    # PACKET ANALYSIS
+    # -------------------------------------------------
+
+    def analyze(self, packet):
+
+        if not isinstance(packet, dict):
+            raise TypeError(
+                "Packet dictionary olmalıdır."
+            )
+
+        now = time.monotonic()
+
+        source_ip = self._get_source(packet)
+        protocol = self._get_protocol(packet)
+
+        packet_size = self._safe_int(
+            packet.get("packet_size", 0)
+        )
+
+        if packet_size < 0:
+            packet_size = 0
+
+        destination_port = packet.get(
+            "destination_port",
+            packet.get("dst_port")
+        )
+
+        if destination_port is not None:
+
+            destination_port = self._safe_int(
+                destination_port,
+                -1
+            )
+
+            if not 0 <= destination_port <= 65535:
+                destination_port = None
+
+        tcp_flags = str(
+            packet.get("tcp_flags") or ""
+        ).upper()
+
+        capture_source = str(
+            packet.get(
+                "analysis_source",
+                packet.get("capture_source", "UNKNOWN")
+            )
+        ).upper()
+
+        # -------------------------------------------------
+        # SOURCE-SPECIFIC WINDOWS
+        # -------------------------------------------------
+
+        # LAB and LIVE must not share rolling windows.
+
+        source_key = (
+            capture_source,
+            source_ip
+        )
+
+        with self.lock:
+
+            # PACKET RATE
+
+            packet_window = self.packet_windows[
+                source_key
+            ]
+
+            packet_window.append(now)
+
+            while (
+                packet_window
+                and now - packet_window[0]
+                > self.WINDOW_SECONDS
+            ):
+                packet_window.popleft()
+
+            packet_rate = len(packet_window)
+
+            # TCP RESET INDICATORS
+
+            failure_window = self.failure_windows[
+                source_key
+            ]
+
+            if protocol == "TCP" and "R" in tcp_flags:
+                failure_window.append(now)
+
+            while (
+                failure_window
+                and now - failure_window[0]
+                > self.FAILURE_WINDOW_SECONDS
+            ):
+                failure_window.popleft()
+
+            failed_connections = len(
+                failure_window
+            )
+
+            # UNUSUAL DESTINATION PORT
+
+            unusual_port = 0
+
+            if destination_port is not None:
+
+                if (
+                    1 <= destination_port < 49152
+                    and destination_port
+                    not in self.COMMON_SERVICE_PORTS
+                ):
+                    unusual_port = 1
+
+            # FEATURES
+
+            features = {
+                "packet_size": packet_size,
+                "packet_rate": packet_rate,
+                "failed_connections": failed_connections,
+                "unusual_port": unusual_port
+            }
+
+            self.total_analyzed += 1
+
+            if capture_source == "LIVE":
+                self.live_analyzed += 1
+
+            elif capture_source == "LAB":
+                self.lab_analyzed += 1
+
+            self.last_analysis = (
+                datetime.now(timezone.utc).isoformat()
+            )
+
+        # -------------------------------------------------
+        # ANALYSIS RESULT
+        # -------------------------------------------------
+
+        result = dict(packet)
+
+        result["features"] = features
+
+        result["packet_size"] = packet_size
+        result["packet_rate"] = packet_rate
+
+        result["failed_connections"] = (
+            failed_connections
+        )
+
+        result["unusual_port"] = unusual_port
+
+        result["analysis_source"] = capture_source
+
+        result["feature_explanations"] = {
+
+            "large_packet": packet_size > 1400,
+
+            "high_packet_rate": packet_rate > 1000,
+
+            "connection_resets": (
+                failed_connections > 10
+            ),
+
+            "uncommon_destination_port": (
+                unusual_port == 1
+            )
+        }
+
+        result["analysis_metadata"] = {
+
+            "source_ip": source_ip,
+
+            "protocol": protocol,
+
+            "destination_port": destination_port,
+
+            "capture_source": capture_source,
+
+            "payload_stored": False,
+
+            "analysis_timestamp": self.last_analysis
+        }
+
+        return result
+
+    # -------------------------------------------------
+    # STATISTICS
+    # -------------------------------------------------
+
+    def get_statistics(self):
+
+        with self.lock:
+
+            return {
+                "total_analyzed": self.total_analyzed,
+
+                "live_analyzed": self.live_analyzed,
+
+                "lab_analyzed": self.lab_analyzed,
+
+                "tracked_sources": len(
+                    self.packet_windows
+                ),
+
+                "last_analysis": self.last_analysis
+            }
+
+    # -------------------------------------------------
+    # RESET
+    # -------------------------------------------------
+
+    def reset(self):
+
+        with self.lock:
+
+            self.packet_windows.clear()
+            self.failure_windows.clear()
+
+            self.total_analyzed = 0
+            self.live_analyzed = 0
+            self.lab_analyzed = 0
+
+            self.last_analysis = None
+
+
+# -------------------------------------------------
+# DIRECT TEST
+# -------------------------------------------------
+
+if __name__ == "__main__":
+
+    analyzer = AegisPacketAnalyzer()
+
+    test_packets = [
+
+        {
+            "source_ip": "192.168.1.10",
+            "destination_ip": "192.168.1.20",
+            "protocol": "TCP",
+            "packet_size": 1500,
+            "destination_port": 443,
+            "tcp_flags": "S",
+            "capture_source": "LAB"
+        },
+
+        {
+            "source_ip": "192.168.1.10",
+            "destination_ip": "192.168.1.20",
+            "protocol": "TCP",
+            "packet_size": 900,
+            "destination_port": 443,
+            "tcp_flags": "R",
+            "capture_source": "LAB"
+        }
+    ]
+
+    print("=" * 60)
+    print("AEGIS AI - PACKET FEATURE ANALYZER")
+    print("=" * 60)
+
+    for packet in test_packets:
+
+        result = analyzer.analyze(packet)
+
+        print("\nSOURCE:", result["source_ip"])
+
+        print(
+            "FEATURES:",
+            result["features"]
+        )
+
+        print(
+            "EXPLANATIONS:",
+            result["feature_explanations"]
+        )
+
+    print(
+        "\nSTATISTICS:",
+        analyzer.get_statistics()
+    )
+
+========== core\visual_controller.py ==========
+
+import os
+import threading
+from copy import deepcopy
+from datetime import datetime, timezone
+
+from ai_engine.vision_engine import AegisVisionEngine
+from ai_engine.assembly_bridge import run_visual_assembly
+
+from core.security_logger import SecurityLogger
+from core.system_monitor import AegisSystemMonitor
+
+
+class AegisVisualController:
+
+    def __init__(
+        self,
+        vision_engine=None,
+        monitor=None,
+        security_logger=None,
+    ):
+        self.lock = threading.RLock()
+
+        self.vision_engine = (
+            vision_engine
+            if vision_engine is not None
+            else AegisVisionEngine()
+        )
+
+        self.monitor = (
+            monitor
+            if monitor is not None
+            else AegisSystemMonitor()
+        )
+
+        self.security_logger = (
+            security_logger
+            if security_logger is not None
+            else SecurityLogger()
+        )
+
+        self.total_scans = 0
+        self.successful_scans = 0
+        self.failed_scans = 0
+
+        self.low_events = 0
+        self.medium_events = 0
+        self.high_events = 0
+        self.critical_events = 0
+
+        self.assembly_executions = 0
+        self.assembly_failures = 0
+
+        self.history = []
+        self.last_report = None
+        self.last_error = None
+
+    # ========================================================
+    # HELPERS
+    # ========================================================
+
+    @staticmethod
+    def _safe_dict(value):
+        if isinstance(value, dict):
+            return deepcopy(value)
+        return {}
+
+    @staticmethod
+    def _safe_int(value, default=0):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+    @staticmethod
+    def _safe_list(value):
+        if isinstance(value, list):
+            return deepcopy(value)
+
+        if isinstance(value, tuple):
+            return list(value)
+
+        return []
+
+    @staticmethod
+    def _normalize_decision(value):
+
+        if value is None:
+            return "UNKNOWN"
+
+        value = str(value).upper().strip()
+
+        aliases = {
+            "SAFE": "LOW",
+            "NORMAL": "LOW",
+            "LOW RISK": "LOW",
+            "WARNING": "MEDIUM",
+            "SUSPICIOUS": "HIGH",
+            "DANGEROUS": "CRITICAL",
+            "THREAT": "HIGH",
+        }
+
+        return aliases.get(value, value)
+
+    @staticmethod
+    def _extract_indicator(report, keys):
+
+        for key in keys:
+
+            value = report.get(key)
+
+            if value is None:
+                continue
+
+            if isinstance(value, bool):
+                return int(value)
+
+            if isinstance(value, (int, float)):
+                return int(value != 0)
+
+            if isinstance(value, str):
+
+                normalized = value.strip().lower()
+
+                if normalized in (
+                    "true",
+                    "yes",
+                    "detected",
+                    "suspicious",
+                    "high",
+                    "critical",
+                    "risk",
+                ):
+                    return 1
+
+        return 0
+
+    # ========================================================
+    # VISUAL INDICATORS
+    # ========================================================
+
+    def extract_visual_indicators(self, report):
+
+        report = self._safe_dict(report)
+
+        evidence = self._safe_dict(
+            report.get("evidence")
+        )
+
+        metadata = self._safe_dict(
+            report.get("metadata")
+        )
+
+        url_results = self._safe_list(
+            report.get("url_analysis")
+        )
+
+        qr_results = self._safe_list(
+            report.get("qr_results")
+        )
+
+        phishing = self._extract_indicator(
+            report,
+            (
+                "phishing_detected",
+                "phishing_indicator",
+                "phishing",
+            )
+        )
+
+        if not phishing:
+            phishing = self._extract_indicator(
+                evidence,
+                (
+                    "phishing_detected",
+                    "phishing_indicator",
+                    "phishing",
+                )
+            )
+
+        suspicious_url = self._extract_indicator(
+            report,
+            (
+                "suspicious_url_detected",
+                "suspicious_url_indicator",
+                "suspicious_url",
+                "url_risk",
+            )
+        )
+
+        if not suspicious_url:
+            suspicious_url = self._extract_indicator(
+                evidence,
+                (
+                    "suspicious_url_detected",
+                    "suspicious_url_indicator",
+                    "suspicious_url",
+                )
+            )
+
+        # QR kodunun bulunması tek başına tehdit değildir.
+        qr_risk = self._extract_indicator(
+            report,
+            (
+                "qr_risk",
+                "suspicious_qr",
+                "malicious_qr",
+                "qr_threat_detected",
+            )
+        )
+
+        if not qr_risk:
+            qr_risk = self._extract_indicator(
+                evidence,
+                (
+                    "qr_risk",
+                    "suspicious_qr",
+                    "malicious_qr",
+                )
+            )
+
+        metadata_risk = self._extract_indicator(
+            report,
+            (
+                "metadata_risk",
+                "metadata_anomaly",
+                "suspicious_metadata",
+            )
+        )
+
+        if not metadata_risk:
+            metadata_risk = self._extract_indicator(
+                metadata,
+                (
+                    "metadata_risk",
+                    "metadata_anomaly",
+                    "suspicious",
+                )
+            )
+
+        if not suspicious_url:
+
+            for item in url_results:
+
+                if not isinstance(item, dict):
+                    continue
+
+                if (
+                    item.get("suspicious") is True
+                    or item.get("is_suspicious") is True
+                    or item.get("malicious") is True
+                ):
+                    suspicious_url = 1
+                    break
+
+        if not qr_risk:
+
+            for item in qr_results:
+
+                if not isinstance(item, dict):
+                    continue
+
+                if (
+                    item.get("suspicious") is True
+                    or item.get("is_suspicious") is True
+                    or item.get("malicious") is True
+                ):
+                    qr_risk = 1
+                    break
+
+        return {
+            "phishing_indicator": int(bool(phishing)),
+            "suspicious_url_indicator": int(bool(suspicious_url)),
+            "qr_risk_indicator": int(bool(qr_risk)),
+            "metadata_risk_indicator": int(bool(metadata_risk)),
+        }
+
+    # ========================================================
+    # ASSEMBLY VISUAL PIPELINE
+    # ========================================================
+
+    def execute_visual_assembly(self, report):
+
+        # Vision engine Assembly'yi çalıştırdıysa tekrar çağırma.
+        existing = report.get("assembly")
+
+        if (
+            isinstance(existing, dict)
+            and existing.get("available") is True
+        ):
+
+            feature_mask = self._safe_int(
+                existing.get("feature_mask"),
+                -1
+            )
+
+            decision = self._safe_int(
+                existing.get("decision"),
+                -1
+            )
+
+            if (
+                0 <= feature_mask <= 15
+                and decision in (0, 1, 2)
+            ):
+                self.assembly_executions += 1
+
+                result = deepcopy(existing)
+
+                result["assembly_executed"] = True
+
+                return result
+
+        indicators = self.extract_visual_indicators(report)
+
+        try:
+
+            result = run_visual_assembly(
+                indicators["phishing_indicator"],
+                indicators["suspicious_url_indicator"],
+                indicators["qr_risk_indicator"],
+                indicators["metadata_risk_indicator"],
+            )
+
+            if (
+                not isinstance(result, dict)
+                or result.get("available") is not True
+            ):
+
+                self.assembly_failures += 1
+
+                return {
+                    "available": False,
+                    "assembly_executed": False,
+                    "engine": "ASSEMBLY UNAVAILABLE",
+                    "error": (
+                        result.get(
+                            "error",
+                            "Assembly visual pipeline unavailable."
+                        )
+                        if isinstance(result, dict)
+                        else "Invalid Assembly result."
+                    ),
+                    "feature_mask": None,
+                    "decision": -1,
+                    "decision_name": "ASSEMBLY_UNAVAILABLE",
+                    "indicators": indicators,
+                }
+
+            feature_mask = self._safe_int(
+                result.get("feature_mask"),
+                -1
+            )
+
+            decision = self._safe_int(
+                result.get("decision"),
+                -1
+            )
+
+            if not 0 <= feature_mask <= 15:
+                raise ValueError(
+                    "Invalid visual Assembly feature mask."
+                )
+
+            if decision not in (0, 1, 2):
+                raise ValueError(
+                    "Invalid visual Assembly decision."
+                )
+
+            self.assembly_executions += 1
+
+            result = deepcopy(result)
+
+            result.update({
+                "available": True,
+                "assembly_executed": True,
+                "feature_mask": feature_mask,
+                "decision": decision,
+                "decision_name": {
+                    0: "NORMAL",
+                    1: "WARNING",
+                    2: "CRITICAL",
+                }[decision],
+                "indicators": indicators,
+            })
+
+            return result
+
+        except Exception as error:
+
+            self.assembly_failures += 1
+
+            return {
+                "available": False,
+                "assembly_executed": False,
+                "engine": "ASSEMBLY UNAVAILABLE",
+                "error": str(error),
+                "feature_mask": None,
+                "decision": -1,
+                "decision_name": "ASSEMBLY_UNAVAILABLE",
+                "indicators": indicators,
+            }
+
+    # ========================================================
+    # VISION ENGINE
+    # ========================================================
+
+    def _run_vision_engine(self, image_path):
+
+        if not os.path.isfile(image_path):
+            raise FileNotFoundError(
+                f"Image file not found: {image_path}"
+            )
+
+        method_names = (
+            "analyze_image",
+            "analyze",
+            "process_image",
+            "scan_image",
+        )
+
+        for method_name in method_names:
+
+            method = getattr(
+                self.vision_engine,
+                method_name,
+                None
+            )
+
+            if callable(method):
+
+                result = method(image_path)
+
+                if not isinstance(result, dict):
+                    raise RuntimeError(
+                        "Vision engine returned an invalid report."
+                    )
+
+                return deepcopy(result)
+
+        raise AttributeError(
+            "AegisVisionEngine has no supported image analysis method."
+        )
+
+    # ========================================================
+    # FINAL DECISION
+    # ========================================================
+
+    def _calculate_final_decision(
+        self,
+        vision_report,
+        assembly,
+    ):
+
+        vision_decision = self._normalize_decision(
+            vision_report.get(
+                "decision",
+                vision_report.get(
+                    "risk_level",
+                    vision_report.get("severity", "UNKNOWN")
+                )
+            )
+        )
+
+        vision_score = self._safe_int(
+            vision_report.get(
+                "risk_score",
+                vision_report.get("combined_risk", 0)
+            )
+        )
+
+        assembly_decision = -1
+
+        if assembly.get("available") is True:
+            assembly_decision = self._safe_int(
+                assembly.get("decision"),
+                -1
+            )
+
+        if (
+            assembly_decision == 2
+            or vision_decision == "CRITICAL"
+            or vision_score >= 85
+        ):
+            return "CRITICAL"
+
+        if (
+            assembly_decision == 1
+            or vision_decision in ("HIGH", "MEDIUM")
+            or vision_score >= 30
+        ):
+            return "WARNING"
+
+        if vision_decision in ("LOW", "NORMAL", "SAFE"):
+            return "NORMAL"
+
+        if assembly_decision == 0:
+            return "NORMAL"
+
+        return "UNKNOWN"
+
+    # ========================================================
+    # ARCHITECTURE INTEGRATION
+    # ========================================================
+
+    def update_architecture(self, report):
+
+        try:
+
+            self.monitor.process_visual_result(report)
+
+            return self.monitor.get_status()
+
+        except Exception as error:
+
+            return {
+                "available": False,
+                "error": str(error),
+            }
+
+    # ========================================================
+    # SECURITY LOGGING
+    # ========================================================
+
+    def save_security_event(self, report):
+
+        try:
+            self.security_logger.log_analysis(report)
+
+        except Exception as error:
+
+            self.last_error = (
+                f"Visual security logging error: {error}"
+            )
+
+    # ========================================================
+    # MAIN IMAGE ANALYSIS
+    # ========================================================
+
+    def analyze_image(self, image_path):
+
+        with self.lock:
+
+            image_path = os.path.abspath(
+                os.path.expanduser(str(image_path))
+            )
+
+            self.total_scans += 1
+
+            try:
+
+                # 1. OCR and computer vision.
+                vision_report = self._run_vision_engine(
+                    image_path
+                )
+
+                # 2. Reuse Assembly result from vision engine.
+                # If it is unavailable, attempt one controlled call.
+                assembly = self.execute_visual_assembly(
+                    vision_report
+                )
+
+                indicators = self.extract_visual_indicators(
+                    vision_report
+                )
+
+                # 3. Final decision.
+                decision = self._calculate_final_decision(
+                    vision_report,
+                    assembly
+                )
+
+                risk_score = self._safe_int(
+                    vision_report.get(
+                        "risk_score",
+                        vision_report.get("combined_risk", 0)
+                    )
+                )
+
+                report = deepcopy(vision_report)
+
+                report.update({
+                    "timestamp": report.get(
+                        "timestamp",
+                        datetime.now(
+                            timezone.utc
+                        ).astimezone().isoformat()
+                    ),
+
+                    "source": "VISION",
+                    "analysis_source": "VISION",
+
+                    "image_path": image_path,
+
+                    "assembly": assembly,
+
+                    "assembly_available": (
+                        assembly.get("available") is True
+                    ),
+
+                    "visual_indicators": indicators,
+
+                    "decision": decision,
+                    "decision_name": decision,
+
+                    "is_threat": decision in (
+                        "WARNING",
+                        "CRITICAL"
+                    ),
+
+                    "risk_score": risk_score,
+
+                    "vision_engine_available": True,
+                })
+
+                # 4. Architecture monitor.
+                architecture = self.update_architecture(
+                    report
+                )
+
+                report["architecture"] = architecture
+
+                # 5. Evidence.
+                evidence = self._safe_dict(
+                    report.get("evidence")
+                )
+
+                evidence.update({
+                    **indicators,
+
+                    "assembly_feature_mask": (
+                        assembly.get("feature_mask")
+                        if assembly.get("available") is True
+                        else None
+                    ),
+
+                    "assembly_decision": (
+                        assembly.get("decision_name")
+                        if assembly.get("available") is True
+                        else "UNAVAILABLE"
+                    ),
+
+                    "final_decision": decision,
+                })
+
+                report["evidence"] = evidence
+
+                # 6. Statistics.
+                self.successful_scans += 1
+
+                if decision == "NORMAL":
+                    self.low_events += 1
+
+                elif decision == "WARNING":
+                    self.medium_events += 1
+
+                elif decision == "CRITICAL":
+                    self.critical_events += 1
+
+                self.last_report = deepcopy(report)
+
+                self.history.append(
+                    deepcopy(report)
+                )
+
+                if len(self.history) > 500:
+                    self.history = self.history[-500:]
+
+                # 7. Persistent logging.
+                self.save_security_event(report)
+
+                return report
+
+            except Exception as error:
+
+                self.failed_scans += 1
+                self.last_error = str(error)
+
+                raise
+
+    # ========================================================
+    # COMPATIBILITY METHODS
+    # ========================================================
+
+    def analyze(self, image_path):
+        return self.analyze_image(image_path)
+
+    def process_image(self, image_path):
+        return self.analyze_image(image_path)
+
+    def scan_image(self, image_path):
+        return self.analyze_image(image_path)
+
+    # ========================================================
+    # HISTORY
+    # ========================================================
+
+    def get_history(self, limit=None):
+
+        with self.lock:
+
+            records = deepcopy(self.history)
+
+            if limit is not None:
+
+                try:
+                    limit = max(0, int(limit))
+                except (TypeError, ValueError):
+                    limit = 0
+
+                if limit == 0:
+                    return []
+
+                records = records[-limit:]
+
+            return list(reversed(records))
+
+    def get_last_report(self):
+
+        with self.lock:
+            return deepcopy(self.last_report)
+
+    # ========================================================
+    # STATISTICS
+    # ========================================================
+
+    def get_statistics(self):
+
+        with self.lock:
+
+            total_assembly = (
+                self.assembly_executions
+                + self.assembly_failures
+            )
+
+            return {
+                "total_scans": self.total_scans,
+                "successful_scans": self.successful_scans,
+                "failed_scans": self.failed_scans,
+
+                "low_events": self.low_events,
+                "medium_events": self.medium_events,
+                "high_events": self.high_events,
+                "critical_events": self.critical_events,
+
+                "assembly_executions": self.assembly_executions,
+                "assembly_failures": self.assembly_failures,
+
+                "assembly_success_rate": round(
+                    (
+                        self.assembly_executions
+                        / max(1, total_assembly)
+                    ) * 100,
+                    2
+                ),
+
+                "history_size": len(self.history),
+                "last_error": self.last_error,
+            }
+
+    # ========================================================
+    # RESET
+    # ========================================================
+
+    def reset_statistics(self):
+
+        with self.lock:
+
+            self.total_scans = 0
+            self.successful_scans = 0
+            self.failed_scans = 0
+
+            self.low_events = 0
+            self.medium_events = 0
+            self.high_events = 0
+            self.critical_events = 0
+
+            self.assembly_executions = 0
+            self.assembly_failures = 0
+
+            self.history.clear()
+            self.last_report = None
+            self.last_error = None
+
+========== core\security_lab.py ==========
+
+import hashlib
+import json
+import re
+import threading
+
+from pathlib import Path
+
+from core.security_intelligence import SecurityIntelligence
+from core.packet_analyzer import AegisPacketAnalyzer
+from core.ocr_security_service import OCRSecurityService
+
+
+class SecurityLab:
+
+    def __init__(self, logger):
+        self.logger = logger
+
+        self.intelligence = SecurityIntelligence(logger)
+        self.packet_analyzer = AegisPacketAnalyzer()
+        self.ocr = None
+
+        self._lock = threading.RLock()
+
+        self.base_dir = Path(__file__).resolve().parent.parent
+        self.data_dir = self.base_dir / "data"
+        self.baseline_file = (
+            self.data_dir / "security_integrity_baselines.json"
+        )
+
+        self.integrity_baselines = {}
+        self.baseline_load_error = None
+
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self._load_integrity_baselines()
+
+        self._log(
+            "SECURITY_LAB_INITIALIZED",
+            "NORMAL",
+            {
+                "message": "Security modules ready",
+                "integrity_baselines": len(self.integrity_baselines)
+            }
+        )
+
+    # ==================================================
+    # CENTRAL SECURITY LOGGER
+    # ==================================================
+
+    def _log(self, event_type, severity, details):
+        return self.logger.log_event(
+            event_type=event_type,
+            severity=severity,
+            details={
+                "module": "SECURITY_LAB",
+                "analysis_source": "LAB",
+                **details
+            }
+        )
+
+    # ==================================================
+    # NETWORK SECURITY
+    # ==================================================
+
+    def analyze_packet(self, packet):
+        normalized = dict(packet)
+
+        normalized.setdefault(
+            "src_ip", normalized.get("source_ip", "unknown")
+        )
+        normalized.setdefault(
+            "dst_ip", normalized.get("destination_ip", "unknown")
+        )
+        normalized.setdefault(
+            "dst_port", normalized.get("destination_port", 0)
+        )
+        normalized.setdefault(
+            "size", normalized.get("packet_size", 0)
+        )
+        normalized.setdefault("analysis_source", "LAB")
+
+        features = self.packet_analyzer.analyze({
+            "source_ip": normalized["src_ip"],
+            "protocol": normalized.get("protocol", "UNKNOWN"),
+            "packet_size": normalized["size"],
+            "destination_port": normalized["dst_port"],
+            "analysis_source": normalized["analysis_source"],
+            "tcp_flags": normalized.get("tcp_flags", "")
+        })
+
+        result = self.intelligence.analyze_packet(normalized)
+
+        feature_values = features.get("features", {})
+        result["features"] = feature_values
+        result["feature_explanations"] = features.get(
+            "feature_explanations", {}
+        )
+
+        def safe_uint(value):
+            try:
+                return max(0, int(value))
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
+        # Preserve explicitly supplied traffic metrics.
+        # Otherwise use the packet analyzer's measured values.
+        assembly_inputs = {
+            "packet_size": safe_uint(normalized.get("size", 0)),
+            "packet_rate": safe_uint(
+                normalized.get(
+                    "packet_rate",
+                    feature_values.get("packet_rate", 0)
+                )
+            ),
+            "failed_connections": safe_uint(
+                normalized.get(
+                    "failed_connections",
+                    feature_values.get("failed_connections", 0)
+                )
+            ),
+            "unusual_port": safe_uint(
+                normalized.get(
+                    "unusual_port",
+                    feature_values.get("unusual_port", 0)
+                )
+            )
+        }
+
+        try:
+            from ai_engine.assembly_bridge import run_assembly_pipeline
+
+            assembly_result = run_assembly_pipeline(
+                assembly_inputs["packet_size"],
+                assembly_inputs["packet_rate"],
+                assembly_inputs["failed_connections"],
+                assembly_inputs["unusual_port"]
+            )
+
+        except Exception as error:
+            assembly_result = {
+                "available": False,
+                "executed": False,
+                "engine": "ASSEMBLY INTEGRATION ERROR",
+                "error": str(error),
+                "feature_mask": None,
+                "decision": -1,
+                "decision_name": "UNAVAILABLE",
+                "risk_score": None,
+                "risk_source": "UNAVAILABLE",
+                "registers": {}
+            }
+
+        assembly_result["input_features"] = assembly_inputs
+        result["assembly"] = assembly_result
+
+        if assembly_result.get("executed"):
+            assembly_severity = {
+                "NORMAL": "NORMAL",
+                "WARNING": "WARNING",
+                "CRITICAL": "CRITICAL"
+            }.get(
+                assembly_result.get("decision_name"),
+                "WARNING"
+            )
+
+            self._log(
+                "ASSEMBLY_PACKET_ANALYSIS",
+                assembly_severity,
+                {
+                    "engine": assembly_result.get("engine"),
+                    "risk_score": assembly_result.get("risk_score"),
+                    "decision": assembly_result.get("decision_name"),
+                    "feature_mask": assembly_result.get("feature_mask"),
+                    "packed_result": assembly_result.get("packed_result"),
+                    "input_features": assembly_inputs,
+                    "registers": assembly_result.get("registers"),
+                    "verification": assembly_result.get("verification"),
+                    "python_risk_score": result.get("risk_score"),
+                    "python_severity": result.get("severity")
+                }
+            )
+        else:
+            self._log(
+                "ASSEMBLY_PACKET_ANALYSIS_FAILED",
+                "WARNING",
+                {
+                    "error": assembly_result.get("error"),
+                    "input_features": assembly_inputs
+                }
+            )
+
+        return result
+
+    def _run_ocr_assembly(self, result):
+        from ai_engine.assembly_bridge import run_visual_assembly
+        from ai_engine.explainable_ai import build_explanation
+
+        threat = result.get("threat_analysis", result)
+        if not isinstance(threat, dict):
+            threat = {}
+
+        categories = threat.get("matched_categories", [])
+        findings = threat.get("findings", [])
+        urls = threat.get("detected_urls", [])
+
+        evidence = (
+            str(categories) + " " +
+            str(findings) + " " +
+            str(urls) + " " +
+            str(result.get("extracted_text", ""))
+        ).lower()
+
+        phishing = int(any(x in evidence for x in (
+            "phishing", "credential_theft", "financial_fraud"
+        )))
+        suspicious_url = int(
+            "suspicious_url" in evidence or bool(urls)
+        )
+        qr_risk = int(any(x in evidence for x in (
+            "qr_risk", "suspicious_qr", "malicious_qr"
+        )))
+        metadata_risk = int(any(x in evidence for x in (
+            "metadata_risk", "suspicious_metadata",
+            "metadata manipulation"
+        )))
+
+        assembly = run_visual_assembly(
+            phishing, suspicious_url, qr_risk, metadata_risk
+        )
+
+        assembly["input_indicators"] = {
+            "phishing": phishing,
+            "suspicious_url": suspicious_url,
+            "qr_risk": qr_risk,
+            "metadata_risk": metadata_risk
+        }
+        result["assembly"] = assembly
+
+        try:
+            explanation = build_explanation(result)
+            if not isinstance(explanation, dict):
+                raise TypeError("build_explanation dictionary dondurmedi")
+
+            explanation["available"] = True
+            result["explainability"] = explanation
+
+            level = str(threat.get("risk_level", "UNKNOWN")).upper()
+            severity = (
+                "CRITICAL" if level == "CRITICAL"
+                else "WARNING" if level in ("HIGH", "MEDIUM")
+                else "NORMAL"
+            )
+
+            self._log(
+                "AI_EXPLANATION_GENERATED",
+                severity,
+                {
+                    "summary": explanation.get("summary"),
+                    "python_risk": threat.get("risk_score"),
+                    "python_risk_level": level,
+                    "assembly_decision": assembly.get("decision_name"),
+                    "recommended_actions": explanation.get(
+                        "recommended_actions", []
+                    )
+                }
+            )
+        except Exception as exc:
+            result["explainability"] = {
+                "available": False,
+                "error": str(exc)
+            }
+            self._log(
+                "AI_EXPLANATION_FAILED",
+                "WARNING",
+                {"error": str(exc)}
+            )
+
+        if assembly.get("executed"):
+            severity = {
+                "NORMAL": "NORMAL",
+                "WARNING": "WARNING",
+                "CRITICAL": "CRITICAL"
+            }.get(assembly.get("decision_name"), "WARNING")
+
+            self._log(
+                "ASSEMBLY_OCR_ANALYSIS",
+                severity,
+                {
+                    "engine": assembly.get("engine"),
+                    "decision": assembly.get("decision_name"),
+                    "feature_mask": assembly.get("feature_mask"),
+                    "packed_result": assembly.get("packed_result"),
+                    "registers": assembly.get("registers"),
+                    "input_indicators": assembly["input_indicators"],
+                    "python_risk": threat.get("risk_score"),
+                    "python_risk_level": threat.get("risk_level")
+                }
+            )
+        else:
+            self._log(
+                "ASSEMBLY_OCR_ANALYSIS_FAILED",
+                "WARNING",
+                {"error": assembly.get("error")}
+            )
+
+        return result
+
+    def analyze_image(self, image_path, language="eng+tur"):
+        if self.ocr is None:
+            self.ocr = OCRSecurityService(
+                event_callback=self._ocr_event
+            )
+
+        result = self.ocr.analyze_image(
+            image_path,
+            language=language
+        )
+        return self._run_ocr_assembly(result)
+
+    def analyze_text(self, text):
+        if self.ocr is None:
+            self.ocr = OCRSecurityService(
+                event_callback=self._ocr_event
+            )
+
+        result = self.ocr.analyze_text(text)
+
+        if isinstance(result, dict):
+            result.setdefault("extracted_text", text)
+            return self._run_ocr_assembly(result)
+
+        return result
+
+    def _ocr_event(self, event):
+        level = str(
+            event.get("risk_level", "LOW")
+        ).upper()
+
+        severity = {
+            "HIGH": "CRITICAL",
+            "CRITICAL": "CRITICAL",
+            "MEDIUM": "WARNING",
+            "WARNING": "WARNING"
+        }.get(level, "NORMAL")
+
+        self._log(
+            "OCR_SECURITY_THREAT",
+            severity,
+            event
+        )
+
+    # ==================================================
+    # SHA-256
+    # ==================================================
+
+    def calculate_sha256(self, filepath):
+        path = Path(filepath)
+
+        if not path.is_file():
+            raise FileNotFoundError(str(path))
+
+        digest = hashlib.sha256()
+
+        with path.open("rb") as file:
+            for chunk in iter(
+                lambda: file.read(1024 * 1024), b""
+            ):
+                digest.update(chunk)
+
+        return digest.hexdigest()
+
+    # ==================================================
+    # PERSISTENT BASELINE STORAGE
+    # ==================================================
+
+    def _load_integrity_baselines(self):
+        """
+        Load SHA-256 baselines from persistent JSON storage.
+        """
+
+        with self._lock:
+
+            if not self.baseline_file.exists():
+                self.integrity_baselines = {}
+                return
+
+            try:
+                with self.baseline_file.open(
+                    "r",
+                    encoding="utf-8"
+                ) as file:
+                    data = json.load(file)
+
+                if not isinstance(data, dict):
+                    raise ValueError(
+                        "Baseline JSON must contain an object."
+                    )
+
+                stored = data.get("baselines", {})
+
+                if not isinstance(stored, dict):
+                    raise ValueError(
+                        "Invalid baseline collection."
+                    )
+
+                valid_baselines = {}
+
+                for filepath, digest in stored.items():
+
+                    if not isinstance(filepath, str):
+                        continue
+
+                    if not isinstance(digest, str):
+                        continue
+
+                    if not re.fullmatch(
+                        r"[a-fA-F0-9]{64}",
+                        digest
+                    ):
+                        continue
+
+                    valid_baselines[str(
+                        Path(filepath).resolve()
+                    )] = digest.lower()
+
+                self.integrity_baselines = valid_baselines
+                self.baseline_load_error = None
+
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
+                self.integrity_baselines = {}
+                self.baseline_load_error = str(exc)
+
+                self._log(
+                    "INTEGRITY_BASELINE_LOAD_FAILED",
+                    "WARNING",
+                    {
+                        "file": str(self.baseline_file),
+                        "error": str(exc)
+                    }
+                )
+
+    def _save_integrity_baselines(self):
+        """
+        Atomically persist all baseline hashes.
+        """
+
+        with self._lock:
+
+            self.data_dir.mkdir(
+                parents=True,
+                exist_ok=True
+            )
+
+            payload = {
+                "format": "AEGIS_SHA256_BASELINES",
+                "version": 1,
+                "baselines": self.integrity_baselines
+            }
+
+            temporary_file = self.baseline_file.with_suffix(
+                ".json.tmp"
+            )
+
+            try:
+                with temporary_file.open(
+                    "w",
+                    encoding="utf-8"
+                ) as file:
+
+                    json.dump(
+                        payload,
+                        file,
+                        indent=4,
+                        ensure_ascii=False
+                    )
+
+                    file.flush()
+
+                temporary_file.replace(self.baseline_file)
+
+            except Exception:
+                try:
+                    if temporary_file.exists():
+                        temporary_file.unlink()
+                except OSError:
+                    pass
+
+                raise
+
+    # ==================================================
+    # CREATE BASELINE
+    # ==================================================
+
+    def create_integrity_baseline(self, filepath):
+        path = str(Path(filepath).resolve())
+
+        digest = self.calculate_sha256(path)
+
+        with self._lock:
+
+            previous = self.integrity_baselines.get(path)
+
+            self.integrity_baselines[path] = digest
+
+            try:
+                self._save_integrity_baselines()
+
+            except Exception:
+                if previous is None:
+                    self.integrity_baselines.pop(path, None)
+                else:
+                    self.integrity_baselines[path] = previous
+
+                raise
+
+        self._log(
+            "FILE_INTEGRITY_BASELINE_CREATED",
+            "NORMAL",
+            {
+                "file": path,
+                "sha256": digest,
+                "storage": str(self.baseline_file)
+            }
+        )
+
+        return {
+            "file": path,
+            "sha256": digest,
+            "status": "BASELINE_CREATED",
+            "persistent": True
+        }
+
+    # ==================================================
+    # VERIFY FILE INTEGRITY
+    # ==================================================
+
+    def verify_integrity(self, filepath):
+        path = str(Path(filepath).resolve())
+
+        with self._lock:
+            original = self.integrity_baselines.get(path)
+
+        if original is None:
+            raise ValueError(
+                "No baseline found. Create a baseline first: "
+                + path
+            )
+
+        current = self.calculate_sha256(path)
+
+        intact = current == original
+
+        severity = "NORMAL" if intact else "CRITICAL"
+
+        self._log(
+            "FILE_INTEGRITY_VERIFIED",
+            severity,
+            {
+                "file": path,
+                "original_sha256": original,
+                "current_sha256": current,
+                "intact": intact,
+                "status": (
+                    "INTEGRITY_OK"
+                    if intact
+                    else "FILE_MODIFIED"
+                )
+            }
+        )
+
+        return {
+            "file": path,
+            "intact": intact,
+            "original_sha256": original,
+            "current_sha256": current,
+            "status": (
+                "INTEGRITY_OK"
+                if intact
+                else "FILE_MODIFIED"
+            )
+        }
+
+    # ==================================================
+    # REMOVE BASELINE
+    # ==================================================
+
+    def remove_integrity_baseline(self, filepath):
+        path = str(Path(filepath).resolve())
+
+        with self._lock:
+
+            if path not in self.integrity_baselines:
+                return {
+                    "file": path,
+                    "removed": False,
+                    "status": "BASELINE_NOT_FOUND"
+                }
+
+            previous = self.integrity_baselines.pop(path)
+
+            try:
+                self._save_integrity_baselines()
+
+            except Exception:
+                self.integrity_baselines[path] = previous
+                raise
+
+        self._log(
+            "FILE_INTEGRITY_BASELINE_REMOVED",
+            "WARNING",
+            {"file": path}
+        )
+
+        return {
+            "file": path,
+            "removed": True,
+            "status": "BASELINE_REMOVED"
+        }
+
+    # ==================================================
+    # SECURITY STATUS
+    # ==================================================
+
+    def status(self):
+        return {
+            "module": "AEGIS SECURITY LAB",
+            "available": True,
+
+            "network": self.intelligence.summary(),
+
+            "packet_analyzer": (
+                self.packet_analyzer.get_statistics()
+            ),
+
+            "ocr_initialized": self.ocr is not None,
+
+            "integrity_baselines": len(
+                self.integrity_baselines
+            ),
+
+            "integrity_storage": {
+                "file": str(self.baseline_file),
+                "exists": self.baseline_file.exists(),
+                "persistent": True,
+                "load_error": self.baseline_load_error
+            }
+        }
+
+========== ai_engine\vision_engine.py ==========
+
+import os
+import re
+import hashlib
+from datetime import datetime, timezone
+
+import cv2
+import numpy as np
+import pytesseract
+
+from PIL import Image, ImageChops, ImageEnhance, ImageStat
+
+from ai_engine.assembly_bridge import run_visual_assembly
+
+
+TESSERACT_PATH = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+if os.path.isfile(TESSERACT_PATH):
+    pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
+
+
+class AegisVisionEngine:
+
+    PHISHING_WORDS = (
+        "verify your account",
+        "verify account",
+        "account suspended",
+        "account locked",
+        "confirm your identity",
+        "update your password",
+        "unusual activity",
+        "security alert",
+        "login immediately",
+        "click here",
+        "hesabınızı doğrulayın",
+        "hesabinizı doğrulayın",
+        "hesabınız askıya alındı",
+        "şifrenizi güncelleyin",
+        "acil giriş",
+        "hesabınız kilitlendi",
+        "kimliğinizi doğrulayın",
+    )
+
+    URGENCY_WORDS = (
+        "urgent",
+        "immediately",
+        "within 24 hours",
+        "limited time",
+        "act now",
+        "acil",
+        "hemen",
+        "derhal",
+        "son uyarı",
+        "son ihtar",
+    )
+
+    MALWARE_WORDS = (
+        "download and run",
+        "disable antivirus",
+        "disable defender",
+        "install this file",
+        "run this command",
+        "antivirus kapat",
+        "güvenlik duvarını kapat",
+    )
+
+    SHORTENERS = (
+        "bit.ly",
+        "tinyurl.com",
+        "t.co",
+        "is.gd",
+        "cutt.ly",
+        "rb.gy",
+        "ow.ly",
+    )
+
+    BRANDS = (
+        "paypal",
+        "microsoft",
+        "google",
+        "apple",
+        "amazon",
+        "netflix",
+        "facebook",
+        "instagram",
+    )
+
+    URL_PATTERN = re.compile(
+        r"(?:https?://|www\.)[^\s<>\"']+",
+        re.IGNORECASE
+    )
+
+    def __init__(self):
+
+        self.last_report = None
+
+    # ========================================================
+    # IMAGE VALIDATION
+    # ========================================================
+
+    @staticmethod
+    def _validate_image(image_path):
+
+        if not os.path.isfile(image_path):
+            raise FileNotFoundError(image_path)
+
+        try:
+            with Image.open(image_path) as image:
+                image.verify()
+
+        except Exception as error:
+            raise ValueError(
+                f"Invalid image file: {error}"
+            ) from error
+
+    # ========================================================
+    # OCR
+    # ========================================================
+
+    def _extract_text(self, image_path):
+
+        image = Image.open(image_path).convert("RGB")
+
+        image = ImageEnhance.Contrast(image).enhance(1.5)
+
+        try:
+
+            text = pytesseract.image_to_string(
+                image,
+                lang="tur+eng",
+                config="--psm 6"
+            )
+
+            return text, "OCR_SUCCESS_TUR_ENG"
+
+        except pytesseract.TesseractError:
+
+            text = pytesseract.image_to_string(
+                image,
+                lang="eng",
+                config="--psm 6"
+            )
+
+            return text, "OCR_SUCCESS_ENG_ONLY"
+
+    # ========================================================
+    # URL EXTRACTION
+    # ========================================================
+
+    def _extract_urls(self, text):
+
+        urls = self.URL_PATTERN.findall(text or "")
+
+        cleaned = []
+
+        for url in urls:
+
+            url = url.rstrip(".,;:!?)]}")
+
+            if url and url not in cleaned:
+                cleaned.append(url)
+
+        return cleaned
+
+    # ========================================================
+    # URL SECURITY ANALYSIS
+    # ========================================================
+
+    def _analyze_url(self, url):
+
+        lower = url.lower()
+
+        findings = []
+
+        if not lower.startswith("https://"):
+            findings.append("NO_HTTPS")
+
+        if "xn--" in lower:
+            findings.append("PUNYCODE_DOMAIN")
+
+        if "@" in url:
+            findings.append("AT_SYMBOL")
+
+        if any(shortener in lower for shortener in self.SHORTENERS):
+            findings.append("URL_SHORTENER")
+
+        if len(url) > 120:
+            findings.append("LONG_URL")
+
+        host_match = re.search(
+            r"^(?:https?://)?([^/:?#]+)",
+            lower
+        )
+
+        host = host_match.group(1) if host_match else ""
+
+        if re.fullmatch(
+            r"(?:\d{1,3}\.){3}\d{1,3}",
+            host
+        ):
+            findings.append("IP_ADDRESS_HOST")
+
+        if host.count("-") >= 3:
+            findings.append("MANY_HYPHENS")
+
+        return {
+            "url": url,
+            "suspicious": bool(findings),
+            "is_suspicious": bool(findings),
+            "findings": findings,
+        }
+
+    # ========================================================
+    # QR CODE ANALYSIS
+    # ========================================================
+
+    def _decode_qr_codes(self, image_path):
+
+        try:
+
+            image_data = np.fromfile(
+                image_path,
+                dtype=np.uint8
+            )
+
+            image = cv2.imdecode(
+                image_data,
+                cv2.IMREAD_COLOR
+            )
+
+            if image is None:
+                return []
+
+            detector = cv2.QRCodeDetector()
+
+            results = []
+
+            try:
+
+                success, decoded, points, _ = (
+                    detector.detectAndDecodeMulti(image)
+                )
+
+                if success:
+
+                    for value in decoded:
+
+                        if value:
+                            results.append(value)
+
+            except cv2.error:
+                pass
+
+            if not results:
+
+                value, points, _ = detector.detectAndDecode(image)
+
+                if value:
+                    results.append(value)
+
+            return list(dict.fromkeys(results))
+
+        except Exception:
+            return []
+
+    # ========================================================
+    # TEXT ANALYSIS
+    # ========================================================
+
+    def _analyze_text(self, text):
+
+        lower = (text or "").lower()
+
+        phishing = [
+            word for word in self.PHISHING_WORDS
+            if word in lower
+        ]
+
+        urgency = [
+            word for word in self.URGENCY_WORDS
+            if word in lower
+        ]
+
+        malware = [
+            word for word in self.MALWARE_WORDS
+            if word in lower
+        ]
+
+        brands = [
+            brand for brand in self.BRANDS
+            if brand in lower
+        ]
+
+        return {
+            "phishing_words": phishing,
+            "urgency_words": urgency,
+            "malware_words": malware,
+            "brand_mentions": brands,
+            "phishing_detected": bool(phishing),
+        }
+
+    # ========================================================
+    # IMAGE METADATA
+    # ========================================================
+
+    def _extract_metadata(self, image_path):
+
+        with Image.open(image_path) as image:
+
+            metadata = {
+                "format": image.format,
+                "width": image.width,
+                "height": image.height,
+                "mode": image.mode,
+                "file_size": os.path.getsize(image_path),
+            }
+
+            try:
+                metadata["exif_fields"] = len(
+                    image.getexif()
+                )
+            except Exception:
+                metadata["exif_fields"] = 0
+
+            return metadata
+
+    # ========================================================
+    # BASIC IMAGE INTEGRITY CHECK
+    # ========================================================
+
+    def _analyze_image_integrity(self, image_path):
+
+        result = {
+            "ela_available": False,
+            "ela_mean": None,
+            "integrity_note": "No manipulation conclusion.",
+        }
+
+        try:
+
+            with Image.open(image_path) as original:
+
+                if original.format != "JPEG":
+                    return result
+
+                original = original.convert("RGB")
+
+                import tempfile
+
+                with tempfile.NamedTemporaryFile(
+                    suffix=".jpg",
+                    delete=False
+                ) as temporary:
+
+                    temp_path = temporary.name
+
+                try:
+
+                    original.save(
+                        temp_path,
+                        "JPEG",
+                        quality=90
+                    )
+
+                    with Image.open(temp_path) as recompressed:
+
+                        difference = ImageChops.difference(
+                            original,
+                            recompressed.convert("RGB")
+                        )
+
+                        difference = ImageEnhance.Brightness(
+                            difference
+                        ).enhance(10)
+
+                        statistics = ImageStat.Stat(
+                            difference
+                        )
+
+                        ela_mean = sum(
+                            statistics.mean
+                        ) / len(statistics.mean)
+
+                        result.update({
+                            "ela_available": True,
+                            "ela_mean": round(ela_mean, 3),
+                            "integrity_note": (
+                                "ELA is an indicator only; "
+                                "it cannot prove image manipulation."
+                            ),
+                        })
+
+                finally:
+
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
+
+        except Exception as error:
+
+            result["integrity_error"] = str(error)
+
+        return result
+
+    # ========================================================
+    # MAIN IMAGE ANALYSIS
+    # ========================================================
+
+    def analyze_image(self, image_path):
+
+        image_path = os.path.abspath(
+            os.path.expanduser(str(image_path))
+        )
+
+        self._validate_image(image_path)
+
+        # 1. OCR
+        extracted_text, ocr_status = self._extract_text(
+            image_path
+        )
+
+        # 2. Text security indicators
+        text_analysis = self._analyze_text(
+            extracted_text
+        )
+
+        # 3. URLs
+        urls = self._extract_urls(
+            extracted_text
+        )
+
+        url_results = [
+            self._analyze_url(url)
+            for url in urls
+        ]
+
+        suspicious_urls = [
+            item for item in url_results
+            if item["suspicious"]
+        ]
+
+        # 4. QR codes
+        qr_codes = self._decode_qr_codes(
+            image_path
+        )
+
+        qr_results = []
+
+        for value in qr_codes:
+
+            if (
+                value.lower().startswith("http://")
+                or value.lower().startswith("https://")
+                or value.lower().startswith("www.")
+            ):
+
+                qr_url = self._analyze_url(value)
+
+                qr_results.append({
+                    "content": value,
+                    "type": "URL",
+                    "suspicious": qr_url["suspicious"],
+                    "findings": qr_url["findings"],
+                })
+
+            else:
+
+                qr_results.append({
+                    "content": value,
+                    "type": "TEXT",
+                    "suspicious": False,
+                    "findings": [],
+                })
+
+        suspicious_qr = [
+            item for item in qr_results
+            if item["suspicious"]
+        ]
+
+        # 5. Metadata
+        metadata = self._extract_metadata(
+            image_path
+        )
+
+        # 6. Image integrity indicators
+        integrity = self._analyze_image_integrity(
+            image_path
+        )
+
+        # 7. Security indicators
+        phishing_detected = (
+            text_analysis["phishing_detected"]
+            or bool(text_analysis["urgency_words"])
+            and bool(text_analysis["brand_mentions"])
+        )
+
+        suspicious_url_detected = bool(
+            suspicious_urls or suspicious_qr
+        )
+
+        qr_risk = bool(suspicious_qr)
+
+        metadata_risk = False
+
+        # Metadata is descriptive; unusual metadata alone
+        # is not treated as proof of malicious content.
+        # No automatic metadata threat is inferred.
+
+        # 8. Python-side evidence score.
+        risk_score = 0
+
+        if phishing_detected:
+            risk_score += 35
+
+        if suspicious_url_detected:
+            risk_score += 35
+
+        if qr_risk:
+            risk_score += 15
+
+        if text_analysis["malware_words"]:
+            risk_score += 20
+
+        risk_score = min(100, risk_score)
+
+        if risk_score >= 85:
+            decision = "CRITICAL"
+
+        elif risk_score >= 60:
+            decision = "HIGH"
+
+        elif risk_score >= 30:
+            decision = "MEDIUM"
+
+        else:
+            decision = "LOW"
+
+        # 9. Assembly visual analysis.
+        assembly = run_visual_assembly(
+            int(bool(phishing_detected)),
+            int(bool(suspicious_url_detected)),
+            int(bool(qr_risk)),
+            int(bool(metadata_risk)),
+        )
+
+        # Assembly availability is reported separately.
+        assembly_available = (
+            isinstance(assembly, dict)
+            and assembly.get("available") is True
+        )
+
+        # 10. Evidence.
+        evidence = {
+            "phishing_detected": bool(phishing_detected),
+            "suspicious_url_detected": bool(
+                suspicious_url_detected
+            ),
+            "qr_risk": bool(qr_risk),
+            "metadata_risk": bool(metadata_risk),
+            "malware_language_detected": bool(
+                text_analysis["malware_words"]
+            ),
+        }
+
+        report = {
+            "timestamp": datetime.now(
+                timezone.utc
+            ).astimezone().isoformat(),
+
+            "source": "VISION",
+            "analysis_source": "VISION",
+
+            "image_path": image_path,
+
+            "status": ocr_status,
+            "ocr_status": ocr_status,
+
+            "extracted_text": extracted_text,
+
+            "text_analysis": text_analysis,
+
+            "urls": urls,
+            "url_analysis": url_results,
+            "suspicious_urls": suspicious_urls,
+
+            "qr_codes": qr_codes,
+            "qr_results": qr_results,
+            "suspicious_qr": suspicious_qr,
+
+            "metadata": metadata,
+            "metadata_risk": metadata_risk,
+
+            "image_integrity": integrity,
+
+            "phishing_detected": bool(phishing_detected),
+            "phishing_indicator": int(bool(phishing_detected)),
+
+            "suspicious_url_detected": bool(
+                suspicious_url_detected
+            ),
+
+            "suspicious_url_indicator": int(
+                bool(suspicious_url_detected)
+            ),
+
+            "qr_risk": int(bool(qr_risk)),
+            "metadata_risk_indicator": int(
+                bool(metadata_risk)
+            ),
+
+            "risk_score": risk_score,
+            "combined_risk": risk_score,
+
+            "decision": decision,
+            "risk_level": decision,
+            "severity": decision,
+
+            "is_threat": decision in (
+                "HIGH",
+                "CRITICAL"
+            ),
+
+            "assembly": assembly,
+            "assembly_available": assembly_available,
+
+            "evidence": evidence,
+
+            "limitations": [
+                "OCR may misread text in low-quality images.",
+                "URL indicators are heuristic and do not establish maliciousness.",
+                "QR presence alone is not considered malicious.",
+                "ELA cannot prove image manipulation.",
+                "The risk score is a heuristic, not a validated probability.",
+            ],
+        }
+
+        self.last_report = report
+
+        return report
+
+    # ========================================================
+    # COMPATIBILITY METHODS
+    # ========================================================
+
+    def analyze(self, image_path):
+        return self.analyze_image(image_path)
+
+    def process_image(self, image_path):
+        return self.analyze_image(image_path)
+
+    def scan_image(self, image_path):
+        return self.analyze_image(image_path)
+
+    def get_last_report(self):
+
+        if self.last_report is None:
+            return None
+
+        return dict(self.last_report)
+
+========== ai_engine\explainable_ai.py ==========
+def build_explanation(report):
+    """
+    Explain Python OCR findings and NASM Assembly indicators.
+    Does not invent individual risk contributions or merge scores.
+    """
+
+    if not isinstance(report, dict):
+        report = {}
+
+    threat = report.get("threat_analysis", report)
+    if not isinstance(threat, dict):
+        threat = {}
+
+    def as_list(value):
+        if value is None:
+            return []
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        return [value]
+
+    try:
+        risk_score = int(threat.get("risk_score", 0))
+    except (TypeError, ValueError):
+        risk_score = 0
+
+    risk_score = max(0, min(100, risk_score))
+    risk_level = str(threat.get("risk_level", "UNKNOWN")).upper()
+
+    categories = as_list(threat.get("matched_categories", []))
+    findings = as_list(threat.get("findings", []))
+    urls = as_list(threat.get("detected_urls", []))
+
+    assembly = report.get("assembly", {})
+    if not isinstance(assembly, dict):
+        assembly = {}
+
+    indicators = assembly.get("input_indicators", {})
+    if not isinstance(indicators, dict):
+        indicators = {}
+
+    registers = assembly.get("registers", {})
+    if not isinstance(registers, dict):
+        registers = {}
+
+    input_registers = assembly.get("input_registers", {})
+    if not isinstance(input_registers, dict):
+        input_registers = {}
+
+    output_registers = assembly.get("output_registers", {})
+    if not isinstance(output_registers, dict):
+        output_registers = {}
+
+    evidence = []
+    for item in categories + findings:
+        value = str(item).strip()
+        if value and value not in evidence:
+            evidence.append(value)
+
+    if urls:
+        evidence.append(
+            "Detected URL count: " + str(len(urls))
+        )
+
+    feature_descriptions = {
+        "phishing": "Phishing / credential theft indicator",
+        "suspicious_url": "Suspicious URL indicator",
+        "qr_risk": "Suspicious QR indicator",
+        "metadata_risk": "Suspicious metadata indicator"
+    }
+
+    active_indicators = []
+    for key, description in feature_descriptions.items():
+        if indicators.get(key):
+            active_indicators.append(description)
+
+    register_explanations = []
+    register_map = [
+        ("RCX", "Phishing indicator input"),
+        ("RDX", "Suspicious URL indicator input"),
+        ("R8", "QR risk indicator input"),
+        ("R9", "Metadata risk indicator input"),
+        ("RAX", "Assembly packed result"),
+        ("R10", "Assembly feature mask")
+    ]
+
+    combined_registers = {}
+    combined_registers.update(input_registers)
+    combined_registers.update(output_registers)
+    combined_registers.update(registers)
+
+    for register, description in register_map:
+        if register in combined_registers:
+            register_explanations.append({
+                "register": register,
+                "value": combined_registers[register],
+                "meaning": description
+            })
+
+    assembly_decision = assembly.get(
+        "decision_name",
+        assembly.get("decision", "UNAVAILABLE")
+    )
+
+    if risk_level in ("CRITICAL", "HIGH") or risk_score >= 60:
+        recommendation = [
+            "Treat the analyzed content as high risk.",
+            "Manually verify the source and sender.",
+            "Do not open suspicious links or submit credentials.",
+            "Isolate the related file or system if malicious activity is confirmed."
+        ]
+        summary = "High-risk indicators detected by Python OCR analysis."
+
+    elif risk_level == "MEDIUM" or risk_score >= 30:
+        recommendation = [
+            "Send the content for manual security review.",
+            "Verify URLs and requests through an independent trusted channel.",
+            "Do not submit sensitive information until verification."
+        ]
+        summary = "Potentially suspicious indicators require review."
+
+    else:
+        recommendation = [
+            "No significant threat indicators were identified by the current analysis.",
+            "Continue applying normal security precautions."
+        ]
+        summary = "No significant threat indicators were identified."
+
+    if not assembly.get("executed"):
+        assembly_note = "NASM Assembly analysis was unavailable or did not execute."
+    elif str(assembly_decision).upper() != risk_level:
+        assembly_note = (
+            "Python and Assembly decisions are reported separately. "
+            "Their rules and thresholds differ; their scores are not merged."
+        )
+    else:
+        assembly_note = (
+            "Python and Assembly decisions are shown as independent analysis results."
+        )
+
+    return {
+        "available": True,
+        "summary": summary,
+        "python_analysis": {
+            "risk_score": risk_score,
+            "risk_level": risk_level,
+            "categories": [str(x) for x in categories],
+            "findings": [str(x) for x in findings],
+            "detected_urls": [str(x) for x in urls]
+        },
+        "evidence": evidence,
+        "active_assembly_indicators": active_indicators,
+        "assembly_analysis": {
+            "executed": bool(assembly.get("executed")),
+            "decision": str(assembly_decision),
+            "feature_mask": assembly.get("feature_mask"),
+            "packed_result": assembly.get("packed_result")
+        },
+        "register_explanations": register_explanations,
+        "decision_reason": (
+            "The Python risk score is the analyzer's total heuristic score. "
+            "Individual finding weights are not available in this report, "
+            "so no per-finding score contributions are fabricated. "
+            + assembly_note
+        ),
+        "recommended_actions": recommendation
+    }

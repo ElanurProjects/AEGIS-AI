@@ -1,4 +1,4 @@
-
+﻿
 import hashlib
 import json
 import re
@@ -124,7 +124,10 @@ class SecurityLab:
                     feature_values.get("unusual_port", 0)
                 )
             )
-        }
+        ,
+            "packet_feature_mask": safe_uint(
+                feature_values.get("assembly_feature_mask", 0)
+            )}
 
         try:
             from ai_engine.assembly_bridge import run_assembly_pipeline
@@ -151,6 +154,12 @@ class SecurityLab:
             }
 
         assembly_result["input_features"] = assembly_inputs
+        assembly_result["packet_feature_mask"] = assembly_inputs[
+            "packet_feature_mask"
+        ]
+        result["assembly_feature_mask"] = assembly_inputs[
+            "packet_feature_mask"
+        ]
         result["assembly"] = assembly_result
 
         if assembly_result.get("executed"):
@@ -171,6 +180,9 @@ class SecurityLab:
                     "risk_score": assembly_result.get("risk_score"),
                     "decision": assembly_result.get("decision_name"),
                     "feature_mask": assembly_result.get("feature_mask"),
+                    "packet_feature_mask": assembly_result.get(
+                        "packet_feature_mask"
+                    ),
                     "packed_result": assembly_result.get("packed_result"),
                     "input_features": assembly_inputs,
                     "registers": assembly_result.get("registers"),
@@ -645,3 +657,5 @@ class SecurityLab:
                 "load_error": self.baseline_load_error
             }
         }
+
+

@@ -1,0 +1,144 @@
+﻿AEGIS OWN SOURCE INVENTORY
+Root: C:\Users\Honor\PycharmProjects\PythonProject1
+Candidate source files: 113
+
+=== COUNTS BY TOP-LEVEL DIRECTORY ===
+core                                   51
+ai_engine                              25
+interface                              14
+cloud                                   5
+assembly                                2
+main.py                                 1
+integrate_security_intelligence.py      1
+integrate_live_security_events.py       1
+correct_event_filters.py                1
+update_health_center.py                 1
+terminal_monitor.py                     1
+install_intelligence_center.py          1
+install_unified_monitor.py              1
+fix_dashboard_packet_call.py            1
+fix_ai_level.py                         1
+fix_dashboard_layout.py                 1
+integrate_event_filters_fixed.py        1
+integrate_event_filters_safe.py         1
+integrate_event_filters_final.py        1
+integrate_central_event_monitor.py      1
+integrate_event_filters.py              1
+
+=== APPLICATION SOURCE FILES ===
+ai_engine\_init_.py
+ai_engine\ai_intelligence_lab.py
+ai_engine\anomaly_detector.py
+ai_engine\assembly_bridge.py
+ai_engine\explainable_ai.py
+ai_engine\ocr_batch_analyzer.py
+ai_engine\ocr_engine.py
+ai_engine\ocr_intelligence.py
+ai_engine\ocr_sensitive_data.py
+ai_engine\ocr_test.py
+ai_engine\ocr_threat_analyzer.py
+ai_engine\performance_test.py
+ai_engine\pipeline_monitor.py
+ai_engine\system_validation.py
+ai_engine\test_alu.py
+ai_engine\test_assembly.py
+ai_engine\test_attack_scenarios.py
+ai_engine\test_code_analysis.py
+ai_engine\test_control.py
+ai_engine\test_dashboard_connection.py
+ai_engine\test_full_system.py
+ai_engine\test_pipeline.py
+ai_engine\test_register.py
+ai_engine\test_visual_assembly.py
+ai_engine\vision_engine.py
+assembly\engine.asm
+assembly\nasm_engine.py
+cloud\__init__.py
+cloud\dashboard.html
+cloud\lab_engine.py
+cloud\labs.html
+cloud\server.py
+core\__init__.py
+core\addressing_modes.py
+core\aegis_controller.py
+core\aegis_controller_backup.py
+core\aegis_controller_before_repair.py
+core\architecture.py
+core\arhitecture.py
+core\benchmark_lab.py
+core\bus_model.py
+core\control_unit.py
+core\cpu_lab.py
+core\dashboard_data.py
+core\digital_logic_lab.py
+core\event_bridge.py
+core\event_reader.py
+core\fetch_decode_execute.py
+core\gpu_compute_lab.py
+core\heap_lab.py
+core\interrupt_controller.py
+core\io_controller.py
+core\lab_runtime.py
+core\lab_scenarios.py
+core\master_test.py
+core\memory_lab.py
+core\memory_model.py
+core\network_capture.py
+core\ocr_advanced_test.py
+core\ocr_case_manager.py
+core\ocr_evidence_store.py
+core\ocr_forensics_test.py
+core\ocr_integration_test.py
+core\ocr_report_generator.py
+core\ocr_security_service.py
+core\os_lab.py
+core\packet_analyzer.py
+core\pipeline_lab.py
+core\pipeline_monitor.py
+core\security_intelligence.py
+core\security_lab.py
+core\security_lab_backup_20261205_164719.py
+core\security_lab_backup_explainability_20261205_164216.py
+core\security_lab_backup_explainability_20261205_164233.py
+core\security_lab_backup_explainability_20261205_164245.py
+core\security_lab_before_ai_fix_20261205_164418.py
+core\security_logger.py
+core\stack_lab.py
+core\system_integration.py
+core\system_monitor.py
+core\system_self_test.py
+core\test_live_integration.py
+core\visual_controller.py
+correct_event_filters.py
+fix_ai_level.py
+fix_dashboard_layout.py
+fix_dashboard_packet_call.py
+install_intelligence_center.py
+install_unified_monitor.py
+integrate_central_event_monitor.py
+integrate_event_filters.py
+integrate_event_filters_final.py
+integrate_event_filters_fixed.py
+integrate_event_filters_safe.py
+integrate_live_security_events.py
+integrate_security_intelligence.py
+interface\__init__.py
+interface\ai_intelligence_window.py
+interface\architecture_window.py
+interface\benchmark_window.py
+interface\central_control.py
+interface\dashboard.py
+interface\digital_logic_window.py
+interface\ocr_panel.py
+interface\ocr_worker.py
+interface\security_history.py
+interface\soc_terminal.py
+interface\system_self_test_window.py
+interface\test_central.py
+interface\vision_window.py
+main.py
+terminal_monitor.py
+update_health_center.py
+
+=== DEPENDENCY FILES ===
+requirements.txt

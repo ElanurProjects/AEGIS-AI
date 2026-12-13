@@ -1,4 +1,4 @@
-
+﻿
 import ctypes
 import os
 import threading
@@ -13,11 +13,7 @@ BASE_DIR = os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
 )
 
-DLL_PATH = os.path.join(
-    BASE_DIR,
-    "assembly",
-    "engine.dll"
-)
+DLL_PATH = os.path.join(BASE_DIR, "build", "assembly", "aegis_asm.dll")
 
 UINT64_MAX = (1 << 64) - 1
 
@@ -139,6 +135,26 @@ def _load_engine():
                         ctypes.c_uint64,
                     ],
                 ),
+                "aegis_packet_features": (
+                    ctypes.c_uint32,
+                    [
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                    ],
+                ),
+                "aegis_intelligence_risk": (
+                    ctypes.c_uint32,
+                    [
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                        ctypes.c_uint64,
+                    ],
+                ),
             }
 
             loaded = {}
@@ -164,6 +180,8 @@ def _load_engine():
                 "analyze_packet",
                 "analyze_visual",
                 "logical_alu",
+                "aegis_packet_features",
+                "aegis_intelligence_risk",
             )
 
             missing = [
@@ -300,6 +318,39 @@ def run_logical_alu(a, b, operation):
 
 
 # ============================================================
+def run_intelligence_risk(
+    unusual_protocol,
+    sensitive_port,
+    large_packet,
+    port_scan,
+    high_traffic,
+):
+    values = [
+        _to_uint64(unusual_protocol, "unusual_protocol"),
+        _to_uint64(sensitive_port, "sensitive_port"),
+        _to_uint64(large_packet, "large_packet"),
+        _to_uint64(port_scan, "port_scan"),
+        _to_uint64(high_traffic, "high_traffic"),
+    ]
+
+    return _call("aegis_intelligence_risk", *values)
+
+def run_packet_feature_flags(
+    packet_size,
+    packet_rate,
+    failed_connections,
+    destination_port,
+    has_destination_port,
+):
+    values = [
+        _to_uint64(packet_size, "packet_size"),
+        _to_uint64(packet_rate, "packet_rate"),
+        _to_uint64(failed_connections, "failed_connections"),
+        _to_uint64(destination_port, "destination_port"),
+        _to_uint64(has_destination_port, "has_destination_port"),
+    ]
+    return _call("aegis_packet_features", *values)
+
 # REGISTER SNAPSHOT
 # ============================================================
 
@@ -742,3 +793,9 @@ if __name__ == "__main__":
     print("NOT:", run_logical_alu(12, 0, 3))
 
     print("\nASSEMBLY BRIDGE TESTS COMPLETED.")
+
+
+
+
+
+

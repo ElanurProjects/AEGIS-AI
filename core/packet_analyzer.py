@@ -1,4 +1,4 @@
-from collections import defaultdict, deque
+﻿from collections import defaultdict, deque
 from datetime import datetime, timezone
 from threading import RLock
 import time
@@ -8,17 +8,17 @@ class AegisPacketAnalyzer:
     """
     AEGIS AI - Network Feature Extraction Engine
 
-    Gerçek ağ paketlerinden mimari analiz için özellik çıkarır.
+    GerÃ§ek aÄŸ paketlerinden mimari analiz iÃ§in Ã¶zellik Ã§Ä±karÄ±r.
 
-    - Paket içeriklerini saklamaz.
-    - Kaynak IP bazında paket hızını hesaplar.
-    - TCP RST göstergelerini takip eder.
-    - Hedef portları değerlendirir.
-    - LIVE ve LAB kaynaklarını ayırır.
+    - Paket iÃ§eriklerini saklamaz.
+    - Kaynak IP bazÄ±nda paket hÄ±zÄ±nÄ± hesaplar.
+    - TCP RST gÃ¶stergelerini takip eder.
+    - Hedef portlarÄ± deÄŸerlendirir.
+    - LIVE ve LAB kaynaklarÄ±nÄ± ayÄ±rÄ±r.
 
     Not:
-    TCP RST sayısı başarısız bağlantıların kesin kanıtı değildir.
-    Bu değer bağlantı sıfırlama göstergesi olarak kullanılır.
+    TCP RST sayÄ±sÄ± baÅŸarÄ±sÄ±z baÄŸlantÄ±larÄ±n kesin kanÄ±tÄ± deÄŸildir.
+    Bu deÄŸer baÄŸlantÄ± sÄ±fÄ±rlama gÃ¶stergesi olarak kullanÄ±lÄ±r.
     """
 
     WINDOW_SECONDS = 1.0
@@ -78,7 +78,7 @@ class AegisPacketAnalyzer:
 
         if not isinstance(packet, dict):
             raise TypeError(
-                "Packet dictionary olmalıdır."
+                "Packet dictionary olmalÄ±dÄ±r."
             )
 
         now = time.monotonic()
@@ -169,26 +169,27 @@ class AegisPacketAnalyzer:
                 failure_window
             )
 
-            # UNUSUAL DESTINATION PORT
+            # NATIVE NASM PACKET FEATURE EXTRACTION
 
-            unusual_port = 0
+            from ai_engine.assembly_bridge import run_packet_feature_flags
 
-            if destination_port is not None:
+            assembly_feature_mask = run_packet_feature_flags(
+                packet_size,
+                packet_rate,
+                failed_connections,
+                destination_port if destination_port is not None else 0,
+                int(destination_port is not None)
+            )
 
-                if (
-                    1 <= destination_port < 49152
-                    and destination_port
-                    not in self.COMMON_SERVICE_PORTS
-                ):
-                    unusual_port = 1
-
+            unusual_port = (assembly_feature_mask >> 3) & 1
             # FEATURES
 
             features = {
                 "packet_size": packet_size,
                 "packet_rate": packet_rate,
                 "failed_connections": failed_connections,
-                "unusual_port": unusual_port
+                "unusual_port": unusual_port,
+                "assembly_feature_mask": assembly_feature_mask
             }
 
             self.total_analyzed += 1
@@ -219,22 +220,15 @@ class AegisPacketAnalyzer:
         )
 
         result["unusual_port"] = unusual_port
+        result["assembly_feature_mask"] = assembly_feature_mask
 
         result["analysis_source"] = capture_source
 
         result["feature_explanations"] = {
-
-            "large_packet": packet_size > 1400,
-
-            "high_packet_rate": packet_rate > 1000,
-
-            "connection_resets": (
-                failed_connections > 10
-            ),
-
-            "uncommon_destination_port": (
-                unusual_port == 1
-            )
+            "large_packet": bool(assembly_feature_mask & 1),
+            "high_packet_rate": bool(assembly_feature_mask & 2),
+            "connection_resets": bool(assembly_feature_mask & 4),
+            "uncommon_destination_port": bool(assembly_feature_mask & 8)
         }
 
         result["analysis_metadata"] = {

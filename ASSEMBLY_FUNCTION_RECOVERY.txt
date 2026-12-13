@@ -1,0 +1,138 @@
+﻿
+========== calculate_risk ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b71430 <calculate_risk>:
+   239b71430:	31 c0                	xor    eax,eax
+   239b71432:	45 31 d2             	xor    r10d,r10d
+   239b71435:	45 31 db             	xor    r11d,r11d
+   239b71438:	81 f9 78 05 00 00    	cmp    ecx,0x578
+   239b7143e:	41 0f 97 c3          	seta   r11b
+   239b71442:	45 09 da             	or     r10d,r11d
+   239b71445:	45 31 db             	xor    r11d,r11d
+   239b71448:	81 fa e8 03 00 00    	cmp    edx,0x3e8
+   239b7144e:	41 0f 97 c3          	seta   r11b
+   239b71452:	41 d1 e3             	shl    r11d,1
+   239b71455:	45 09 da             	or     r10d,r11d
+   239b71458:	45 31 db             	xor    r11d,r11d
+   239b7145b:	41 83 f8 0a          	cmp    r8d,0xa
+   239b7145f:	41 0f 97 c3          	seta   r11b
+   239b71463:	41 c1 e3 02          	shl    r11d,0x2
+   239b71467:	45 09 da             	or     r10d,r11d
+   239b7146a:	45 31 db             	xor    r11d,r11d
+   239b7146d:	41 83 f9 00          	cmp    r9d,0x0
+   239b71471:	41 0f 95 c3          	setne  r11b
+   239b71475:	41 c1 e3 03          	shl    r11d,0x3
+   239b71479:	45 09 da             	or     r10d,r11d
+   239b7147c:	41 f7 c2 01 00 00 00 	test   r10d,0x1
+   239b71483:	74 03                	je     239b71488 <check_rate>
+   239b71485:	83 c0 19             	add    eax,0x19
+
+========== get_feature_mask ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b714e0 <get_feature_mask>:
+   239b714e0:	45 31 d2             	xor    r10d,r10d
+   239b714e3:	45 31 db             	xor    r11d,r11d
+   239b714e6:	81 f9 78 05 00 00    	cmp    ecx,0x578
+   239b714ec:	41 0f 97 c2          	seta   r10b
+   239b714f0:	81 fa e8 03 00 00    	cmp    edx,0x3e8
+   239b714f6:	41 0f 97 c3          	seta   r11b
+   239b714fa:	41 d1 e3             	shl    r11d,1
+   239b714fd:	45 09 da             	or     r10d,r11d
+   239b71500:	45 31 db             	xor    r11d,r11d
+   239b71503:	41 83 f8 0a          	cmp    r8d,0xa
+   239b71507:	41 0f 97 c3          	seta   r11b
+   239b7150b:	41 c1 e3 02          	shl    r11d,0x2
+   239b7150f:	45 09 da             	or     r10d,r11d
+   239b71512:	45 31 db             	xor    r11d,r11d
+   239b71515:	41 83 f9 00          	cmp    r9d,0x0
+   239b71519:	41 0f 95 c3          	setne  r11b
+   239b7151d:	41 c1 e3 03          	shl    r11d,0x3
+   239b71521:	45 09 da             	or     r10d,r11d
+   239b71524:	44 89 d0             	mov    eax,r10d
+   239b71527:	c3                   	ret
+
+========== control_decision ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b71528 <control_decision>:
+   239b71528:	b8 00 00 00 00       	mov    eax,0x0
+   239b7152d:	41 89 ca             	mov    r10d,ecx
+   239b71530:	41 83 e2 0f          	and    r10d,0xf
+   239b71534:	41 83 fa 07          	cmp    r10d,0x7
+   239b71538:	73 0c                	jae    239b71546 <critical>
+   239b7153a:	45 85 d2             	test   r10d,r10d
+   239b7153d:	75 01                	jne    239b71540 <warning>
+   239b7153f:	c3                   	ret
+
+========== analyze_packet ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b7154c <analyze_packet>:
+   239b7154c:	48 83 ec 48          	sub    rsp,0x48
+   239b71550:	48 89 4c 24 20       	mov    QWORD PTR [rsp+0x20],rcx
+   239b71555:	48 89 54 24 28       	mov    QWORD PTR [rsp+0x28],rdx
+   239b7155a:	4c 89 44 24 30       	mov    QWORD PTR [rsp+0x30],r8
+   239b7155f:	4c 89 4c 24 38       	mov    QWORD PTR [rsp+0x38],r9
+   239b71564:	48 8b 4c 24 20       	mov    rcx,QWORD PTR [rsp+0x20]
+   239b71569:	48 8b 54 24 28       	mov    rdx,QWORD PTR [rsp+0x28]
+   239b7156e:	4c 8b 44 24 30       	mov    r8,QWORD PTR [rsp+0x30]
+   239b71573:	4c 8b 4c 24 38       	mov    r9,QWORD PTR [rsp+0x38]
+   239b71578:	e8 63 ff ff ff       	call   239b714e0 <get_feature_mask>
+   239b7157d:	89 44 24 40          	mov    DWORD PTR [rsp+0x40],eax
+   239b71581:	89 c1                	mov    ecx,eax
+   239b71583:	e8 a0 ff ff ff       	call   239b71528 <control_decision>
+   239b71588:	c1 e0 04             	shl    eax,0x4
+   239b7158b:	0b 44 24 40          	or     eax,DWORD PTR [rsp+0x40]
+   239b7158f:	48 83 c4 48          	add    rsp,0x48
+   239b71593:	c3                   	ret
+
+========== analyze_visual ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b71594 <analyze_visual>:
+   239b71594:	31 c0                	xor    eax,eax
+   239b71596:	48 85 c9             	test   rcx,rcx
+   239b71599:	74 03                	je     239b7159e <analyze_visual.av_urgency>
+   239b7159b:	83 c8 01             	or     eax,0x1
+
+========== logical_alu ==========
+
+C:\Users\Honor\PycharmProjects\PythonProject1\assembly\engine.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+0000000239b714b7 <logical_alu>:
+   239b714b7:	89 c8                	mov    eax,ecx
+   239b714b9:	41 83 f8 00          	cmp    r8d,0x0
+   239b714bd:	74 15                	je     239b714d4 <alu_and>
+   239b714bf:	41 83 f8 01          	cmp    r8d,0x1
+   239b714c3:	74 12                	je     239b714d7 <alu_or>
+   239b714c5:	41 83 f8 02          	cmp    r8d,0x2
+   239b714c9:	74 0f                	je     239b714da <alu_xor>
+   239b714cb:	41 83 f8 03          	cmp    r8d,0x3
+   239b714cf:	74 0c                	je     239b714dd <alu_not>
+   239b714d1:	31 c0                	xor    eax,eax
+   239b714d3:	c3                   	ret

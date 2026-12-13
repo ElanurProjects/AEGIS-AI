@@ -1,0 +1,129 @@
+﻿
+========== core ==========
+File count: 51
+-- Extension counts --
+.py : 51
+-- Files --
+core\__init__.py | 16 bytes
+core\addressing_modes.py | 1981 bytes
+core\aegis_controller.py | 38969 bytes
+core\aegis_controller_backup.py | 34932 bytes
+core\aegis_controller_before_repair.py | 34932 bytes
+core\architecture.py | 8202 bytes
+core\arhitecture.py | 12695 bytes
+core\benchmark_lab.py | 13419 bytes
+core\bus_model.py | 16173 bytes
+core\control_unit.py | 23550 bytes
+core\cpu_lab.py | 20792 bytes
+core\dashboard_data.py | 7123 bytes
+core\digital_logic_lab.py | 13737 bytes
+core\event_bridge.py | 4413 bytes
+core\event_reader.py | 8057 bytes
+core\fetch_decode_execute.py | 3319 bytes
+core\gpu_compute_lab.py | 5203 bytes
+core\heap_lab.py | 9844 bytes
+core\interrupt_controller.py | 9730 bytes
+core\io_controller.py | 10530 bytes
+core\lab_runtime.py | 13898 bytes
+core\lab_scenarios.py | 7141 bytes
+core\master_test.py | 8600 bytes
+core\memory_lab.py | 19588 bytes
+core\memory_model.py | 5091 bytes
+core\network_capture.py | 11288 bytes
+core\ocr_advanced_test.py | 1084 bytes
+core\ocr_case_manager.py | 3349 bytes
+core\ocr_evidence_store.py | 2746 bytes
+core\ocr_forensics_test.py | 1267 bytes
+core\ocr_integration_test.py | 1102 bytes
+core\ocr_report_generator.py | 2296 bytes
+core\ocr_security_service.py | 1974 bytes
+core\os_lab.py | 6177 bytes
+core\packet_analyzer.py | 8809 bytes
+core\pipeline_lab.py | 26377 bytes
+core\pipeline_monitor.py | 5567 bytes
+core\security_intelligence.py | 5114 bytes
+core\security_lab.py | 20098 bytes
+core\security_lab_backup_20261205_164719.py | 18683 bytes
+core\security_lab_backup_explainability_20261205_164216.py | 18683 bytes
+core\security_lab_backup_explainability_20261205_164233.py | 18683 bytes
+core\security_lab_backup_explainability_20261205_164245.py | 18683 bytes
+core\security_lab_before_ai_fix_20261205_164418.py | 18683 bytes
+core\security_logger.py | 17059 bytes
+core\stack_lab.py | 3132 bytes
+core\system_integration.py | 8720 bytes
+core\system_monitor.py | 16665 bytes
+core\system_self_test.py | 11188 bytes
+core\test_live_integration.py | 4868 bytes
+core\visual_controller.py | 21801 bytes
+
+========== ai_engine ==========
+File count: 25
+-- Extension counts --
+.py : 25
+-- Files --
+ai_engine\_init_.py | 387 bytes
+ai_engine\ai_intelligence_lab.py | 8623 bytes
+ai_engine\anomaly_detector.py | 10749 bytes
+ai_engine\assembly_bridge.py | 18681 bytes
+ai_engine\explainable_ai.py | 5782 bytes
+ai_engine\ocr_batch_analyzer.py | 1843 bytes
+ai_engine\ocr_engine.py | 2698 bytes
+ai_engine\ocr_intelligence.py | 1415 bytes
+ai_engine\ocr_sensitive_data.py | 1832 bytes
+ai_engine\ocr_test.py | 1335 bytes
+ai_engine\ocr_threat_analyzer.py | 10838 bytes
+ai_engine\performance_test.py | 1542 bytes
+ai_engine\pipeline_monitor.py | 1538 bytes
+ai_engine\system_validation.py | 3030 bytes
+ai_engine\test_alu.py | 220 bytes
+ai_engine\test_assembly.py | 343 bytes
+ai_engine\test_attack_scenarios.py | 1708 bytes
+ai_engine\test_code_analysis.py | 932 bytes
+ai_engine\test_control.py | 355 bytes
+ai_engine\test_dashboard_connection.py | 807 bytes
+ai_engine\test_full_system.py | 1608 bytes
+ai_engine\test_pipeline.py | 624 bytes
+ai_engine\test_register.py | 356 bytes
+ai_engine\test_visual_assembly.py | 768 bytes
+ai_engine\vision_engine.py | 17245 bytes
+
+========== interface ==========
+File count: 14
+-- Extension counts --
+.py : 14
+-- Files --
+interface\__init__.py | 19 bytes
+interface\ai_intelligence_window.py | 13985 bytes
+interface\architecture_window.py | 102760 bytes
+interface\benchmark_window.py | 7769 bytes
+interface\central_control.py | 28650 bytes
+interface\dashboard.py | 95836 bytes
+interface\digital_logic_window.py | 18221 bytes
+interface\ocr_panel.py | 5072 bytes
+interface\ocr_worker.py | 1428 bytes
+interface\security_history.py | 11735 bytes
+interface\soc_terminal.py | 27537 bytes
+interface\system_self_test_window.py | 9091 bytes
+interface\test_central.py | 234 bytes
+interface\vision_window.py | 30245 bytes
+
+========== cloud ==========
+File count: 5
+-- Extension counts --
+.html : 2
+.py : 3
+-- Files --
+cloud\__init__.py | 0 bytes
+cloud\dashboard.html | 30231 bytes
+cloud\lab_engine.py | 10903 bytes
+cloud\labs.html | 6527 bytes
+cloud\server.py | 7748 bytes
+
+========== assembly ==========
+File count: 2
+-- Extension counts --
+.asm : 1
+.py : 1
+-- Files --
+assembly\engine.asm | 2407 bytes
+assembly\nasm_engine.py | 8586 bytes

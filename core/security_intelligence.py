@@ -1,4 +1,4 @@
-
+﻿
 import time
 from collections import defaultdict, deque
 from datetime import datetime
@@ -28,34 +28,51 @@ class SecurityIntelligence:
         except (TypeError, ValueError):
             port, size = 0, 0
 
-        risk = 0
         reasons = []
 
-        if protocol not in ("TCP", "UDP", "ICMP", "UNKNOWN"):
-            risk += 20
+        unusual_protocol = int(
+            protocol not in ("TCP", "UDP", "ICMP", "UNKNOWN")
+        )
+        sensitive_port = int(
+            port in (23, 445, 3389, 4444, 5555)
+        )
+        large_packet = int(size > 9000)
+
+        if unusual_protocol:
             reasons.append("Unusual protocol")
 
-        if port in (23, 445, 3389, 4444, 5555):
-            risk += 20
+        if sensitive_port:
             reasons.append("Sensitive destination port")
 
-        if size > 9000:
-            risk += 15
+        if large_packet:
             reasons.append("Unusually large packet")
 
         self.connections[src] += 1
         self.port_activity[src].add(port)
         self.packet_count += 1
 
-        if len(self.port_activity[src]) >= 20:
-            risk += 35
+        port_scan = int(
+            len(self.port_activity[src]) >= 20
+        )
+        high_traffic = int(
+            self.connections[src] >= 100
+        )
+
+        if port_scan:
             reasons.append("Possible port scanning behavior")
 
-        if self.connections[src] >= 100:
-            risk += 20
+        if high_traffic:
             reasons.append("High packet volume")
 
-        risk = min(risk, 100)
+        from ai_engine.assembly_bridge import run_intelligence_risk
+
+        risk = run_intelligence_risk(
+            unusual_protocol,
+            sensitive_port,
+            large_packet,
+            port_scan,
+            high_traffic
+        )
 
         if risk >= 60:
             severity = "HIGH"
@@ -168,3 +185,5 @@ class SecurityIntelligence:
             "medium": sum(e["severity"] == "MEDIUM" for e in events),
             "low": sum(e["severity"] == "LOW" for e in events)
         }
+
+
