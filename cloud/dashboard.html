@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
@@ -100,7 +100,8 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     <nav class="nav">
       <button data-target="modules"><span class="ico">◎</span>OCR Intelligence</button>
       <button data-target="modules"><span class="ico">✧</span>Explainable AI</button>
-      <button data-target="modules"><span class="ico">✓</span>Benchmark & Self-Test</button>
+      <button data-target="modules">Benchmark Lab</button>
+      <button data-target="modules">System Self-Test</button>
     </nav>
   </div>
   <div class="sidebar-foot"><div style="font-size:11px;margin-bottom:7px">AEGIS CORE</div><small id="sideStatus">Bağlantı kontrol ediliyor...</small></div>
@@ -138,16 +139,16 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
   <section class="card" id="modules" style="margin-bottom:15px">
     <div class="card-head"><h3>AEGIS COMPUTING & INTELLIGENCE MODULES</h3><span>INTEGRATION STATUS</span></div>
     <div class="grid modules">
-      <div class="module"><b>CPU Architecture</b><small>x86-64 register and instruction laboratory</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>NASM Assembly Engine</b><small>Safe x86-64 instruction simulation in the cloud lab</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>Memory Hierarchy</b><small>RAM, cache, virtual memory and TLB</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>Pipeline & Bus</b><small>Instruction stages, hazards and bus model</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>Digital Logic</b><small>Logic operations and digital circuits</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>GPU Compute</b><small>Parallel computing laboratory</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>OCR Intelligence</b><small>Text extraction and visual threat analysis</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>Explainable AI</b><small>Evidence, decisions and recommendations</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>Benchmark Lab</b><small>Python, Assembly and subsystem tests</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
-      <div class="module"><b>System Self-Test</b><small>Component health and integration checks</small><span class="state">LOCAL MODULE · NOT STREAMED</span></div>
+      <div class="module" data-lab="cpu" role="button" tabindex="0" title="Open CPU Architecture"><b>CPU Architecture</b><small>x86-64 register and instruction laboratory</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="nasm" role="button" tabindex="0" title="Open NASM Assembly Engine"><b>NASM Assembly Engine</b><small>Safe x86-64 instruction simulation in the cloud lab</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="memory" role="button" tabindex="0" title="Open Memory Hierarchy"><b>Memory Hierarchy</b><small>RAM, cache, virtual memory and TLB</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="pipeline" role="button" tabindex="0" title="Open Pipeline & Bus"><b>Pipeline & Bus</b><small>Instruction stages, hazards and bus model</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="digital_logic" role="button" tabindex="0" title="Open Digital Logic"><b>Digital Logic</b><small>Logic operations and digital circuits</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="gpu_compute" role="button" tabindex="0" title="Open GPU Compute"><b>GPU Compute</b><small>Parallel computing laboratory</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="ocr" role="button" tabindex="0" title="Open OCR Intelligence"><b>OCR Intelligence</b><small>Text extraction and visual threat analysis</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="explainable_ai" role="button" tabindex="0" title="Open Explainable AI"><b>Explainable AI</b><small>Evidence, decisions and recommendations</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="benchmark" role="button" tabindex="0" title="Open Benchmark Lab"><b>Benchmark Lab</b><small>Python, Assembly and subsystem tests</small><span class="state">CLOUD LAB AVAILABLE</span></div>
+      <div class="module" data-lab="system_self_test" role="button" tabindex="0" title="Open System Self-Test"><b>System Self-Test</b><small>Component health and integration checks</small><span class="state">CLOUD LAB AVAILABLE</span></div>
       <div class="module connected"><b>Security Event Bridge</b><small>Sanitized event forwarding over HTTP</small><span class="state">WEB API INTEGRATION</span></div>
       <div class="module connected"><b>Live Web Dashboard</b><small>Event stream and security visualization</small><span class="state">ACTIVE IN THIS SESSION</span></div>
     </div>
@@ -545,7 +546,8 @@ document.addEventListener('click',e=>{
   ['Pipeline & Bus','pipeline'],
   ['Digital Logic','digital_logic'],
   ['GPU Compute','gpu_compute'],
-  ['Benchmark & Self-Test','system_self_test']
+  ['Benchmark Lab','benchmark'],
+  ['System Self-Test','system_self_test']
  ];
 
  const match=routes.find(([name])=>label.includes(name));
@@ -592,6 +594,36 @@ render('cpu');
 })();
 </script>
 <!-- AEGIS INTEGRATED LABS END -->
+
+<script>
+(function () {
+  const cards = document.querySelectorAll('#modules .module[data-lab]');
+
+  function openModule(card) {
+    const lab = card.dataset.lab;
+    const button = document.querySelector(
+      '#aegisLabMenu button[data-lab="' + lab + '"]'
+    );
+    if (button) {
+      button.click();
+      const overlay = document.getElementById('aegisLabOverlay');
+      if (overlay) overlay.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+  }
+
+  cards.forEach(card => {
+    card.addEventListener('click', () => openModule(card));
+    card.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openModule(card);
+      }
+    });
+  });
+})();
+</script>
+
 
 </body>
 </html>
