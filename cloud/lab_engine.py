@@ -1,4 +1,4 @@
-from cloud.native_threat import analyze_native_threat
+﻿from cloud.native_threat import analyze_native_threat
 from typing import Any
 import time
 
@@ -331,18 +331,21 @@ def explainable_ai(payload):
 
     evidence_score = min(100, score)
 
+    # UCI model accepts only its own seven URL features.
     feature_extraction = None
+    url_value = data.get("url")
 
-    if data.get("feature_mask") is None and data.get("url"):
-        feature_extraction = extract_live_url_features(data["url"])
+    if isinstance(url_value, str) and url_value.strip():
+        feature_extraction = extract_live_url_features(url_value)
 
-        # Never classify with an incomplete UCI feature vector.
-        if feature_extraction.get("classification_quality") == "COMPLETE":
-            data["feature_mask"] = feature_extraction.get("feature_mask")
+        if feature_extraction.get("status") == "EXTRACTED":
+            native_model = analyze_native_threat(
+                feature_extraction.get("feature_mask")
+            )
         else:
-            data["feature_mask"] = None
-
-    native_model = analyze_native_threat(data.get("feature_mask"))
+            native_model = analyze_native_threat(None)
+    else:
+        native_model = analyze_native_threat(None)
 
     if feature_extraction is not None:
         native_model["feature_extraction"] = feature_extraction
@@ -556,4 +559,7 @@ def run_lab(name, payload):
         raise ValueError("OCR requires an uploaded image. Use /api/ocr/analyze.")
 
     raise ValueError("Unknown laboratory")
+
+
+
 
