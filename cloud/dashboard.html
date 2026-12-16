@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
@@ -204,8 +204,9 @@ function updateStats(){
   if(latest){
     $('latestEvent').textContent=safeText(latest.event_type);
     $('latestSource').textContent=safeText(latest.source);
-    $('latestDecision').textContent=safeText(latest.decision);
-    $('latestRisk').textContent=latest.risk_score===undefined?'—':safeText(latest.risk_score)+'/100';
+    const d=safeText(latest.decision).toUpperCase();
+    $("latestDecision").textContent=["MALICIOUS","KNOWN_PHISHING","HIGH","CRITICAL"].includes(d)?"RİSKLİ":["BENIGN"].includes(d)?"RİSKSİZ":d==="LOW"?"DÜŞÜK RİSK":d==="MEDIUM"?"DİKKAT GEREKLİ":"KARAR BEKLİYOR";
+    $("latestRisk").textContent=(latest.risk_score===undefined||latest.risk_score===null)?"—":safeText(latest.risk_score)+"/100";
   }
 }
 function renderEvents(){

@@ -1,4 +1,4 @@
-﻿
+
 import asyncio
 import hmac
 import os
@@ -24,56 +24,146 @@ app = FastAPI(
 
 events = deque(maxlen=MAX_EVENTS)
 event_condition = asyncio.Condition()
-# nasm_uci_dataset_loader_v1
+
+# AEGIS CLOUD UCI DATASET LOADER - SINGLE INSTANCE
+_AEGIS_THREAT_DATASET_STATUS = {
+    "status": "NOT_LOADED",
+    "dataset": "UCI Phishing Websites",
+    "dataset_id": "uci-phishing-websites-327",
+    "training_records": 0,
+    "capacity": 4096,
+    "binary_bytes": 0,
+    "engine": "AEGIS NASM x86-64 Naive Bayes"
+}
+
+
 @app.on_event("startup")
-async def load_nasm_uci_training_dataset():
-    if os.name != "posix":
-        app.state.nasm_uci_records_loaded = 0
+async def aegis_load_uci_threat_dataset():
+    global _AEGIS_THREAT_DATASET_STATUS
+
+    if _AEGIS_THREAT_DATASET_STATUS.get("status") == "LOADED":
         return
 
-    dataset_file = BASE_DIR / "native" / "uci_phishing_train.bin"
-    if not dataset_file.exists():
-        raise RuntimeError("NASM UCI training dataset is missing")
+    _AEGIS_THREAT_DATASET_STATUS["status"] = "LOADING"
+    accepted = 0
 
-    raw = dataset_file.read_bytes()
-    if len(raw) == 0 or len(raw) % 16 != 0:
-        raise RuntimeError("Invalid NASM UCI training dataset size")
+    try:
+        import platform
+        import struct
 
-    from cloud.native_threat import add_training_record
+        if platform.system() != "Linux":
+            _AEGIS_THREAT_DATASET_STATUS.update({
+                "status": "LINUX_RUNTIME_REQUIRED",
+                "training_records": 0,
+                "note": "Native NASM cloud dataset requires Linux."
+            })
+            return
 
-    loaded = 0
-    for offset in range(0, len(raw), 16):
-        record = raw[offset:offset+16]
-        mask = int.from_bytes(record[0:8], "little")
-        label = record[8]
-        source = record[9]
-        split = record[10]
+        dataset_path = (
+            Path(__file__).resolve().parent
+            / "native"
+            / "uci_phishing_train.bin"
+        )
 
-        if label not in (0, 1) or source not in (1, 2, 3, 4) or split != 0:
-            raise RuntimeError("Invalid NASM UCI training record")
+        if not dataset_path.is_file():
+            raise FileNotFoundError(
+                "UCI phishing training binary is missing."
+            )
 
-        result = add_training_record(mask, label, source, split)
-        if not result.get("accepted"):
-            raise RuntimeError("NASM rejected UCI startup training record")
+        raw = dataset_path.read_bytes()
 
-        loaded += 1
+        if not raw or len(raw) % 16 != 0:
+            raise RuntimeError("Invalid UCI training binary size.")
 
-    app.state.nasm_uci_records_loaded = loaded
-    app.state.nasm_uci_dataset_id = "uci-phishing-websites-327"
+        record_count = len(raw) // 16
+
+        if record_count > 4096:
+            raise RuntimeError("NASM dataset capacity exceeded.")
+
+        from cloud.native_threat import add_training_record
+
+        for offset in range(0, len(raw), 16):
+            feature_mask, label, source_id, split_id = struct.unpack_from(
+                "<QBBB", raw, offset
+            )
+
+            if feature_mask > 255:
+                raise RuntimeError(
+                    f"Invalid feature mask at record {accepted + 1}."
+                )
+
+            if label not in (0, 1):
+                raise RuntimeError(
+                    f"Invalid label at record {accepted + 1}."
+                )
+
+            if source_id not in (1, 2, 3, 4) or split_id != 0:
+                raise RuntimeError(
+                    f"Invalid source/split at record {accepted + 1}."
+                )
+
+            result = add_training_record(
+                int(feature_mask),
+                int(label),
+                source=int(source_id),
+                split=int(split_id)
+            )
+
+            if not isinstance(result, dict) or not result.get("accepted"):
+                raise RuntimeError(
+                    f"NASM rejected training record {accepted + 1}: {result!r}"
+                )
+
+            accepted += 1
+
+        _AEGIS_THREAT_DATASET_STATUS = {
+            "status": "LOADED",
+            "engine": "AEGIS NASM x86-64 Naive Bayes log-space statistical model",
+            "dataset": "UCI Phishing Websites",
+            "dataset_id": "uci-phishing-websites-327",
+            "training_records": accepted,
+            "capacity": 4096,
+            "binary_bytes": len(raw)
+        }
+
+        print(
+            f"AEGIS UCI DATASET LOADED: {accepted} records",
+            flush=True
+        )
+
+    except Exception as exc:
+        _AEGIS_THREAT_DATASET_STATUS = {
+            "status": "LOAD_FAILED",
+            "engine": "AEGIS NASM x86-64",
+            "dataset": "UCI Phishing Websites",
+            "dataset_id": "uci-phishing-websites-327",
+            "training_records": accepted,
+            "capacity": 4096,
+            "error": str(exc)[:500]
+        }
+
+        print(
+            "AEGIS THREAT DATASET LOAD FAILED:",
+            repr(exc),
+            flush=True
+        )
 
 
 @app.get("/api/threat-intelligence/status")
-async def nasm_threat_intelligence_status():
-    loaded = getattr(app.state, "nasm_uci_records_loaded", 0)
+async def aegis_threat_intelligence_status():
+    details = dict(_AEGIS_THREAT_DATASET_STATUS)
+    loaded = details.get("status") == "LOADED"
+
     return {
-        "status": "READY" if loaded > 0 else "NOT_LOADED",
-        "dataset": getattr(app.state, "nasm_uci_dataset_id", None),
-        "training_records_loaded": loaded,
-        "engine": "AEGIS NASM x86-64 Naive Bayes"
+        "success": loaded,
+        "status": "READY" if loaded else details.get("status", "NOT_LOADED"),
+        "dataset": details.get("dataset_id"),
+        "training_records_loaded": details.get("training_records", 0),
+        "engine": details.get("engine", "AEGIS NASM x86-64"),
+        "threat_intelligence": details
     }
 
-
-
+# END AEGIS CLOUD UCI DATASET LOADER
 class SafeEvent(BaseModel):
     timestamp: str = Field(max_length=64)
     event_type: str = Field(min_length=1, max_length=100)
@@ -240,7 +330,7 @@ async def execute_lab(lab_name: str, request: Request):
             "severity": severity,
             "source": normalized.upper()[:30],
             "decision": decision,
-            "risk_score": risk_score if isinstance(risk_score, int) and 0 <= risk_score <= 100 else 0
+            "risk_score": risk_score if isinstance(risk_score, int) and 0 <= risk_score <= 100 else None
         }
         events.append(record)
 
@@ -339,77 +429,6 @@ async def cloud_laboratories():
     return FileResponse(labs_file)
 
 
-
-
-# AEGIS_UCI_STARTUP_LOADER_V1
-_AEGIS_THREAT_DATASET_STATUS = {
-    "status": "NOT_LOADED",
-    "dataset": "UCI Phishing Websites",
-    "training_records": 0,
-    "capacity": 4096
-}
-
-@app.on_event("startup")
-async def aegis_load_uci_threat_dataset():
-    global _AEGIS_THREAT_DATASET_STATUS
-    try:
-        import struct
-        from cloud.native_threat import add_training_record
-
-        dataset_path = Path(__file__).resolve().parent / "native" / "uci_phishing_train.bin"
-        raw = dataset_path.read_bytes()
-
-        if len(raw) % 16 != 0:
-            raise RuntimeError("Invalid training binary size")
-
-        count = len(raw) // 16
-        if count > 4096:
-            raise RuntimeError("NASM dataset capacity exceeded")
-
-        accepted = 0
-        for offset in range(0, len(raw), 16):
-            feature_mask, label, source_id, split_id = struct.unpack_from(
-                "<QBBB", raw, offset
-            )
-            result = add_training_record(
-                int(feature_mask),
-                int(label),
-                source=int(source_id),
-                split=int(split_id)
-            )
-            if result != 1:
-                raise RuntimeError(
-                    f"NASM rejected training record {accepted + 1}"
-                )
-            accepted += 1
-
-        _AEGIS_THREAT_DATASET_STATUS = {
-            "status": "LOADED",
-            "engine": "NASM x86-64 Naive Bayes log-space statistical model",
-            "dataset": "UCI Phishing Websites",
-            "training_records": accepted,
-            "capacity": 4096,
-            "binary_bytes": len(raw),
-            "validation_samples": 3537,
-            "held_out_test_samples": 3539
-        }
-    except Exception as exc:
-        _AEGIS_THREAT_DATASET_STATUS = {
-            "status": "LOAD_FAILED",
-            "error": str(exc),
-            "training_records": 0,
-            "capacity": 4096
-        }
-        print("AEGIS THREAT DATASET LOAD FAILED:", repr(exc), flush=True)
-
-
-@app.get("/api/threat-intelligence/status")
-async def aegis_threat_intelligence_status():
-    return {
-        "success": _AEGIS_THREAT_DATASET_STATUS.get("status") == "LOADED",
-        "threat_intelligence": _AEGIS_THREAT_DATASET_STATUS
-    }
-# END AEGIS_UCI_STARTUP_LOADER_V1
 
 
 # AEGIS LIVE THREAT INTELLIGENCE
