@@ -269,12 +269,33 @@ def explainable_ai(payload):
     NASM statistical threat engine is the decision source.
     Evidence scoring is retained only as an explanation aid.
     """
-    evidence = payload.get("evidence", {})
-    if not isinstance(evidence, dict):
-        raise ValueError("evidence must be a JSON object")
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be a JSON object")
 
     data = dict(payload)
-    data.update(evidence)
+
+    for container_key in ("data", "input", "features", "indicators", "evidence"):
+        container = payload.get(container_key, {})
+        if isinstance(container, dict):
+            data.update(container)
+
+    def normalize_bool(value):
+        if isinstance(value, str):
+            value = value.strip().lower()
+            if value in ("true", "1", "yes", "on"):
+                return True
+            if value in ("false", "0", "no", "off", ""):
+                return False
+        return bool(value)
+
+    for key in (
+        "credential_request", "suspicious_url", "urgency",
+        "malware_detected", "phishing_keyword", "unknown_sender",
+        "unusual_port", "abnormal_frequency", "unauthorized_access",
+        "network_anomaly", "known_benign"
+    ):
+        if key in data:
+            data[key] = normalize_bool(data[key])
 
     score = 0
     findings = []
@@ -559,6 +580,7 @@ def run_lab(name, payload):
         raise ValueError("OCR requires an uploaded image. Use /api/ocr/analyze.")
 
     raise ValueError("Unknown laboratory")
+
 
 
 
