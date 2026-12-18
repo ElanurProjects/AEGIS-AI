@@ -482,6 +482,74 @@ async def uci_phishing_analyze(payload: UCIPhishingRequest):
         raise HTTPException(503, str(exc)) from exc
 
 
+
+
+# LOGIC_ADDER_API_V1
+import threading as _logic_threading
+
+_LOGIC_BRIDGE = None
+_LOGIC_LOCK = _logic_threading.Lock()
+
+
+class LogicAdderRequest(BaseModel):
+    a: int = Field(..., ge=0, le=1)
+    b: int = Field(..., ge=0, le=1)
+
+
+class FullAdderRequest(LogicAdderRequest):
+    carry_in: int = Field(..., ge=0, le=1)
+
+
+def _get_logic_bridge():
+    global _LOGIC_BRIDGE
+    if _LOGIC_BRIDGE is None:
+        with _LOGIC_LOCK:
+            if _LOGIC_BRIDGE is None:
+                try:
+                    from .native_logic_bridge import LinuxLogicBridge
+                except ImportError:
+                    from native_logic_bridge import LinuxLogicBridge
+                _LOGIC_BRIDGE = LinuxLogicBridge()
+    return _LOGIC_BRIDGE
+
+
+@app.get("/api/logic/status")
+async def logic_status():
+    try:
+        bridge = await asyncio.to_thread(_get_logic_bridge)
+        return {"success": True, **bridge.status()}
+    except Exception as exc:
+        return {"success": False, "available": False, "error": str(exc)}
+
+
+@app.post("/api/logic/half-adder")
+async def logic_half_adder(payload: LogicAdderRequest):
+    try:
+        bridge = await asyncio.to_thread(_get_logic_bridge)
+        result = await asyncio.to_thread(
+            bridge.half_adder, payload.a, payload.b
+        )
+        return {"success": True, "laboratory": "HALF_ADDER", "result": result}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@app.post("/api/logic/full-adder")
+async def logic_full_adder(payload: FullAdderRequest):
+    try:
+        bridge = await asyncio.to_thread(_get_logic_bridge)
+        result = await asyncio.to_thread(
+            bridge.full_adder, payload.a, payload.b, payload.carry_in
+        )
+        return {"success": True, "laboratory": "FULL_ADDER", "result": result}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
 @app.get("/labs")
 async def cloud_laboratories():
     labs_file = BASE_DIR / "labs.html"
@@ -550,3 +618,16 @@ async def aegis_live_threat_feed():
         "results": results,
         "note": "Live feed snapshot; only the first five feed entries are analyzed."
     }
+
+# AEGIS SMT Optimization Lab
+from cloud.smt_api import router as aegis_smt_router
+app.include_router(aegis_smt_router)
+
+
+# AEGIS Metrics Lab
+from cloud.metrics_api import router as aegis_metrics_router
+app.include_router(aegis_metrics_router)
+
+
+from cloud.optimization_api import router as aegis_optimization_router
+app.include_router(aegis_optimization_router)

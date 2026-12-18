@@ -7,6 +7,12 @@ class LinuxUCIPhishingBridge:
     FEATURE_COUNT = 30
     RECORD_SIZE = 31
 
+
+    def _refresh_counts(self):
+        result = self.lib.aegis_uci_get_counts(self._counts)
+        if result != 0:
+            raise RuntimeError("NASM counter read failed")
+        return self._counts
     def __init__(self):
         self.root = Path(__file__).resolve().parents[1]
         self.library_path = self.root / "cloud/native/libaegis_uci_linux.so"
@@ -59,15 +65,11 @@ class LinuxUCIPhishingBridge:
             self.lib.aegis_uci_predict.argtypes = [pointer]
             self.lib.aegis_uci_predict.restype = ctypes.c_int
 
-            self.training_count = ctypes.c_uint64.in_dll(
-                self.lib, "aegis_uci_training_count"
-            )
-            self.phishing_count = ctypes.c_uint64.in_dll(
-                self.lib, "aegis_uci_phishing_count"
-            )
-            self.legitimate_count = ctypes.c_uint64.in_dll(
-                self.lib, "aegis_uci_legitimate_count"
-            )
+            self.lib.aegis_uci_get_counts.argtypes = [
+                ctypes.POINTER(ctypes.c_uint64)
+            ]
+            self.lib.aegis_uci_get_counts.restype = ctypes.c_int
+            self._counts = (ctypes.c_uint64 * 3)()
 
             blob = self.training_path.read_bytes()
             if len(blob) % self.RECORD_SIZE:
@@ -96,7 +98,7 @@ class LinuxUCIPhishingBridge:
                             f"NASM training failed at record {i}: {result}"
                         )
 
-                if self.training_count.value != records:
+                if self._refresh_counts()[0] != records:
                     raise RuntimeError("Training counter mismatch")
 
             self.ready = True
@@ -118,9 +120,9 @@ class LinuxUCIPhishingBridge:
             "available": True,
             "status": "TRAINED",
             "engine": "NASM x86-64 ELF64",
-            "training_records": self.training_count.value,
-            "phishing_records": self.phishing_count.value,
-            "legitimate_records": self.legitimate_count.value,
+            "training_records": self._refresh_counts()[0],
+            "phishing_records": self._refresh_counts()[1],
+            "legitimate_records": self._refresh_counts()[2],
             "feature_count": self.FEATURE_COUNT,
             "mux_available": self.mux_ready,
             "mux_engine": "NASM x86-64 ELF64",

@@ -46,12 +46,12 @@ aegis_uci_predict:
     mov rbx, [rel aegis_uci_legitimate_count]
 .count_ready:
     lea rdi, [rbx+1]
-    call aegis_uci_log2_q16
+    call aegis_uci_log2_q16 wrt ..plt
     mov r15, rax
 
     mov rdi, [rel aegis_uci_training_count]
     add rdi, 2
-    call aegis_uci_log2_q16
+    call aegis_uci_log2_q16 wrt ..plt
     sub r15, rax
 
     xor r14d, r14d
@@ -66,7 +66,7 @@ aegis_uci_predict:
     lea rbx, [rel aegis_uci_feature_counts]
     mov rdi, [rbx+rax*8]
     inc rdi
-    call aegis_uci_log2_q16
+    call aegis_uci_log2_q16 wrt ..plt
     add r15, rax
 
     test r13d, r13d
@@ -77,7 +77,7 @@ aegis_uci_predict:
     mov rdi, [rel aegis_uci_legitimate_count]
 .denominator_ready:
     add rdi, 3
-    call aegis_uci_log2_q16
+    call aegis_uci_log2_q16 wrt ..plt
     sub r15, rax
 
     inc r14d

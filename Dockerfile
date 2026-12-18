@@ -4,6 +4,9 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    nasm \
+    gcc \
+    binutils \
     tesseract-ocr \
     tesseract-ocr-eng \
     tesseract-ocr-tur \
@@ -17,5 +20,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+RUN bash assembly/build_cloud_native.sh
 
 CMD ["sh", "-c", "uvicorn cloud.server:app --host 0.0.0.0 --port ${PORT:-10000}"]

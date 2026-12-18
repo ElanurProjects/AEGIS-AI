@@ -1,0 +1,15 @@
+.git
+.git/**
+aegis_os/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.o
+**/*.bak
+**/*.pre_*
+cloud/native/*.so
+assembly/threat_engine_integration/uci_model/uci_records.bin
+assembly/threat_engine_integration/uci_model/uci_test.bin
+assembly/threat_engine_integration/uci_model/uci_validation.bin
+assembly/threat_engine_integration/uci_model/*report*.json
+assembly/threat_engine_integration/uci_model/*evaluation*.json
