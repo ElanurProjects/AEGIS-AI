@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+﻿FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -6,6 +6,7 @@ ENV PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nasm \
     gcc \
+    libc6-dev \
     binutils \
     tesseract-ocr \
     tesseract-ocr-eng \
@@ -24,3 +25,4 @@ COPY . .
 RUN bash assembly/build_cloud_native.sh
 
 CMD ["sh", "-c", "uvicorn cloud.server:app --host 0.0.0.0 --port ${PORT:-10000}"]
+
