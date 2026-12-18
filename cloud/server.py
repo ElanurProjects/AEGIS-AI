@@ -421,6 +421,67 @@ async def analyze_ocr_image(
                 pass
 
 
+
+
+# UCI_PHISHING_API_V1
+import threading
+
+_UCI_PHISHING_BRIDGE = None
+_UCI_PHISHING_LOCK = threading.Lock()
+
+
+class UCIPhishingRequest(BaseModel):
+    features: list[int]
+
+
+def _get_uci_phishing_bridge():
+    global _UCI_PHISHING_BRIDGE
+
+    if _UCI_PHISHING_BRIDGE is None:
+        with _UCI_PHISHING_LOCK:
+            if _UCI_PHISHING_BRIDGE is None:
+                try:
+                    from .native_uci_bridge import LinuxUCIPhishingBridge
+                except ImportError:
+                    from native_uci_bridge import LinuxUCIPhishingBridge
+
+                _UCI_PHISHING_BRIDGE = LinuxUCIPhishingBridge()
+
+    return _UCI_PHISHING_BRIDGE
+
+
+@app.get("/api/uci-phishing/status")
+async def uci_phishing_status():
+    bridge = await asyncio.to_thread(_get_uci_phishing_bridge)
+    status = bridge.status()
+    return {"success": status.get("available", False), **status}
+
+
+@app.post("/api/uci-phishing/analyze")
+async def uci_phishing_analyze(payload: UCIPhishingRequest):
+    bridge = await asyncio.to_thread(_get_uci_phishing_bridge)
+
+    if not bridge.ready:
+        raise HTTPException(
+            503,
+            "NASM UCI phishing engine is unavailable."
+        )
+
+    try:
+        result = await asyncio.to_thread(
+            bridge.predict, payload.features
+        )
+        return {
+            "success": True,
+            "laboratory": "UCI_30_FEATURE_PHISHING",
+            "result": result
+        }
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
 @app.get("/labs")
 async def cloud_laboratories():
     labs_file = BASE_DIR / "labs.html"

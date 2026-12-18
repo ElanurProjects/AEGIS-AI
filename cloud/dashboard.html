@@ -362,6 +362,9 @@ const configs={
   ['values','Numbers (comma separated)','text',null,'1,2,3,4,5,6,7,8']]},
  benchmark:{title:'Benchmark Laboratory',fields:[]},
  system_self_test:{title:'System Self-Test',fields:[]},
+ uci_phishing:{title:'UCI Phishing - 30 Feature NASM AI',fields:[
+  ['features','30 features (comma separated; values 0, 1 or 2)','textarea',null,'0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0']
+ ]},
  ocr:{title:'OCR Intelligence - Image Threat Analysis',fields:[]},
  explainable_ai:{title:'Explainable AI - Evidence-Based Threat Analysis',fields:[
   ['credential_request','Credential request evidence','select',['false','true'],'false'],
@@ -440,6 +443,12 @@ document.getElementById('aegisLabMenu').addEventListener('click',e=>{
  if(b)render(b.dataset.lab);
 });
 
+ const uciButton=document.createElement('button');
+ uciButton.type='button';
+ uciButton.dataset.lab='uci_phishing';
+ uciButton.textContent='UCI Phishing AI';
+ document.getElementById('aegisLabMenu').appendChild(uciButton);
+
 document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
  if(current==='ocr'){
   const file=document.getElementById('aegisOCRFile')?.files?.[0];
@@ -496,7 +505,116 @@ document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
   return;
  }
 
- const c=configs[current],payload={};
+ if(current==='uci_phishing'){
+
+
+  const raw=document.getElementById('aegisField_features')?.value||'';
+
+
+  const parts=raw.split(',').map(x=>x.trim());
+
+
+  const features=parts.map(Number);
+
+
+  const btn=document.getElementById('aegisLabExecute');
+
+
+  const result=document.getElementById('aegisLabResult');
+
+
+  const status=document.getElementById('aegisLabStatus');
+
+
+
+  if(parts.length!==30 || parts.some(x=>x==='') ||
+
+
+     features.some(x=>!Number.isInteger(x)||![0,1,2].includes(x))){
+
+
+   status.textContent='INVALID FEATURE VECTOR';
+
+
+   result.textContent='Exactly 30 comma-separated integers are required; values must be 0, 1 or 2.';
+
+
+   return;
+
+
+  }
+
+
+
+  btn.disabled=true;
+
+
+  status.textContent='MUX + NASM UCI ANALYSIS RUNNING...';
+
+
+  result.textContent='Sending 30 features to NASM x86-64 engine...';
+
+
+
+  try{
+
+
+   const response=await fetch('/api/uci-phishing/analyze',{
+
+
+    method:'POST',
+
+
+    headers:{'Content-Type':'application/json'},
+
+
+    body:JSON.stringify({features})
+
+
+   });
+
+
+   const data=await response.json();
+
+
+   if(!response.ok)throw new Error(data.detail||'UCI analysis request failed');
+
+
+   result.textContent=JSON.stringify(data,null,2);
+
+
+   const r=data.result||{};
+
+
+   const mux=r.mux||{};
+
+
+   status.textContent='UCI ANALYSIS COMPLETE - '+(r.label||'UNKNOWN')+
+
+
+    ' | MUX PATH '+(mux.selected_path??'N/A');
+
+
+  }catch(err){
+
+
+   result.textContent='ERROR: '+err.message;
+
+
+   status.textContent='UCI ANALYSIS FAILED';
+
+
+  }finally{btn.disabled=false;}
+
+
+  return;
+
+
+  }
+
+
+
+  const c=configs[current],payload={};
  c.fields.forEach(([key,label,type])=>{
   const el=document.getElementById('aegisField_'+key);
   if(!el)return;
