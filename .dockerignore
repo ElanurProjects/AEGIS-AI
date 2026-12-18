@@ -8,6 +8,7 @@ aegis_os/
 **/*.bak
 **/*.pre_*
 cloud/native/*.so
+!cloud/native/libaegis_threat.so
 assembly/threat_engine_integration/uci_model/uci_records.bin
 assembly/threat_engine_integration/uci_model/uci_test.bin
 assembly/threat_engine_integration/uci_model/uci_validation.bin
