@@ -550,6 +550,46 @@ async def logic_full_adder(payload: FullAdderRequest):
         raise HTTPException(503, str(exc)) from exc
 
 
+
+
+# AEGIS NASM DATABUS API
+@app.get("/api/databus/status")
+def databus_status():
+    try:
+        from cloud.native_databus_bridge import NativeDataBus
+        NativeDataBus()
+        return {"success": True, "available": True, "engine": "NASM x86-64 ELF64"}
+    except Exception as exc:
+        return {"success": False, "available": False, "error": str(exc)}
+
+
+@app.post("/api/databus/pack")
+def databus_pack(payload: dict):
+    try:
+        from cloud.native_databus_bridge import NativeDataBus
+        bridge = NativeDataBus()
+        return {"success": True, "laboratory": "NASM_DATABUS_PACK", "result": bridge.pack(
+            payload.get("data"), payload.get("control")
+        )}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@app.post("/api/databus/select")
+def databus_select(payload: dict):
+    try:
+        from cloud.native_databus_bridge import NativeDataBus
+        bridge = NativeDataBus()
+        return {"success": True, "laboratory": "NASM_MUX_DATABUS", "result": bridge.select_bus(
+            payload.get("candidates"), payload.get("selector")
+        )}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, str(exc)) from exc
+
 @app.get("/labs")
 async def cloud_laboratories():
     labs_file = BASE_DIR / "labs.html"
