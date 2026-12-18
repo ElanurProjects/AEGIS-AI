@@ -15,7 +15,7 @@ build_one() {
     local obj="$2"
     local out="$3"
     nasm -f elf64 "$src" -o "$obj"
-    gcc -shared -Wl,-z,noexecstack "$obj" -o "$out"
+    ld -shared -z noexecstack "$obj" -o "$out"
     readelf -h "$out" | grep -q "ELF64"
     echo "[PASS] $(basename "$out")"
 }
@@ -40,7 +40,7 @@ for module in state train reset log2 predict; do
         -o "/tmp/aegis_uci_${module}.o"
 done
 
-gcc -shared -fPIC -Wl,-z,noexecstack \
+ld -shared -z noexecstack \
     -o "$NATIVE/libaegis_uci_linux.so" \
     /tmp/aegis_uci_state.o \
     /tmp/aegis_uci_train.o \
@@ -49,7 +49,7 @@ gcc -shared -fPIC -Wl,-z,noexecstack \
     /tmp/aegis_uci_predict.o
 
 nasm -f elf64 "$ULINUX/mux.asm" -o /tmp/aegis_mux.o
-gcc -shared -Wl,-z,noexecstack /tmp/aegis_mux.o \
+ld -shared -z noexecstack /tmp/aegis_mux.o \
     -o "$NATIVE/libaegis_mux_linux.so"
 
 for lib in \
