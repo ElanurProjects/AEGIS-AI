@@ -1,0 +1,38 @@
+﻿<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AEGIS AI · Metrics Lab</title>
+<style>
+body{font:16px system-ui;max-width:900px;margin:40px auto;padding:0 18px;background:#101827;color:#e8eef8}
+textarea,input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #526078}
+textarea{width:100%;min-height:90px;background:#182438;color:white;box-sizing:border-box}
+input{background:#182438;color:white;width:120px}
+button{background:#2563eb;color:white;cursor:pointer;margin:10px 0}
+pre{white-space:pre-wrap;background:#182438;padding:16px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>AEGIS AI · Metrics Lab</h1>
+<p>NASM x86-64 CPU süresi, bellek hesabı ve enerji tahmin analizi.</p>
+<textarea id="values">120, 80, 60, 40, 30, 20, 10, 5</textarea>
+<p>Enerji katsayısı (nJ/işlem): <input id="energy" type="number" min="0" max="1000000" value="2"></p>
+<button onclick="run()">Analizi çalıştır</button>
+<pre id="result">Hazır.</pre>
+<script>
+async function run(){
+ const values=document.getElementById('values').value.split(',').map(x=>x.trim()).filter(Boolean).map(Number);
+ const coefficient=Number(document.getElementById('energy').value);
+ const out=document.getElementById('result');
+ out.textContent='Çalıştırılıyor...';
+ try{
+  const r=await fetch('/api/metrics/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values,energy_nj_per_operation:coefficient})});
+  const data=await r.json();
+  if(!r.ok) throw new Error(data.detail||r.statusText);
+  out.textContent=JSON.stringify(data,null,2);
+ }catch(e){out.textContent='HATA: '+e.message;}
+}
+</script>
+</body>
+</html>

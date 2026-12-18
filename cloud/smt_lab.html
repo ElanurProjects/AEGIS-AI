@@ -1,0 +1,28 @@
+﻿<!doctype html>
+<html lang="tr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AEGIS AI · SMT Optimization Lab</title>
+<style>
+body{font:16px system-ui;max-width:900px;margin:40px auto;padding:0 18px;background:#101827;color:#e8eef8}
+textarea,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #526078}
+textarea{width:100%;min-height:90px;background:#182438;color:#fff;box-sizing:border-box}
+button{background:#2563eb;color:white;cursor:pointer;margin:10px 0}
+pre{white-space:pre-wrap;background:#182438;padding:16px;border-radius:8px}
+</style></head>
+<body>
+<h1>SMT Optimization Lab</h1>
+<p>NASM x86-64 iki iş hattı iş yükü dağıtımı ve benchmark.</p>
+<textarea id="tasks">120, 80, 60, 40, 30, 20, 10, 5</textarea>
+<br><button onclick="run()">İş yükünü analiz et</button>
+<pre id="result">Hazır.</pre>
+<script>
+async function run(){
+ const tasks=document.getElementById('tasks').value.split(',').map(x=>Number(x.trim()));
+ const out=document.getElementById('result'); out.textContent='Çalıştırılıyor...';
+ try{
+  const r=await fetch('/api/smt/benchmark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tasks})});
+  const data=await r.json(); if(!r.ok) throw new Error(data.detail||r.statusText);
+  out.textContent=JSON.stringify(data,null,2);
+ }catch(e){out.textContent='HATA: '+e.message;}
+}
+</script></body></html>

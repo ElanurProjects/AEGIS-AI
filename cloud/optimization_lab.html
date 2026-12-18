@@ -1,0 +1,40 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AEGIS AI | NASM Optimization Lab</title>
+<style>
+body{font-family:Arial,sans-serif;background:#101827;color:#e8eef8;margin:0;padding:32px}
+main{max-width:760px;margin:auto}textarea,input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #40516b;background:#17243a;color:#fff}
+button{background:#2563eb;cursor:pointer;font-weight:bold}
+pre{white-space:pre-wrap;background:#17243a;padding:16px;border-radius:8px}
+</style>
+</head>
+<body><main>
+<h1>AEGIS AI — NASM Optimization Lab</h1>
+<p>Assembly-based workload selection and processing-path optimization.</p>
+<label>Unsigned integer values (comma separated)</label>
+<textarea id="values">10,20,30,40,50</textarea>
+<label>Energy budget</label>
+<input id="budget" type="number" min="0" value="0">
+<button id="run">Run NASM optimization</button>
+<pre id="result">Waiting for analysis...</pre>
+</main>
+<script>
+document.getElementById("run").addEventListener("click",async()=>{
+ const values=document.getElementById("values").value.split(",").map(x=>Number(x.trim()));
+ const energy_budget=Number(document.getElementById("budget").value);
+ const out=document.getElementById("result");
+ try{
+  const response=await fetch("/api/optimization/analyze",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({values,energy_budget})
+  });
+  const data=await response.json();
+  if(!response.ok) throw new Error(JSON.stringify(data));
+  out.textContent=JSON.stringify(data,null,2);
+ }catch(error){out.textContent="ERROR: "+error.message;}
+});
+</script>
+</body></html>
