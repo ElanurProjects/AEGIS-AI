@@ -143,6 +143,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
       <button data-target="modules">Benchmark Lab</button>
       <button data-target="modules">System Self-Test</button>
       <button data-target="muxPanel"><span class="ico">◎</span>MUX AI Selector</button>
+<button type="button" data-target="aegisAiArchitecture"><span class="ico">?</span>AI Architecture</button>
     </nav>
   </div>
   <div class="sidebar-foot"><div style="font-size:11px;margin-bottom:7px">AEGIS CORE</div><small id="sideStatus">Bağlantı kontrol ediliyor...</small></div>
@@ -228,13 +229,13 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 
   <div class="ai-stage-grid" id="aiArchitectureStages">
     <div class="ai-stage" data-stage="1"><b>01 ? AI CORE</b><small>Controller orchestration and AI component coordination</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="2"><b>02 ? PERCEPTION</b><small>Input understanding and preliminary feature extraction</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="3"><b>03 ? REASONING</b><small>Pre-execution AI reasoning</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="4"><b>04 ? DECISION ENGINE</b><small>Analysis strategy and priority selection</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="5"><b>05 ? MUX PATH SELECTOR</b><small>Selects one path; MUX is not an AI model</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="6"><b>06 ? SPECIALIZED EXECUTION</b><small>One selected analysis engine is invoked</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="7"><b>07 ? FEATURE INTELLIGENCE</b><small>Post-execution feature analysis</small><span class="stage-state">READY</span></div>
-    <div class="ai-stage" data-stage="8"><b>08 ? FEEDBACK & REVIEW</b><small>Final reasoning and execution feedback</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="2"><b>02 ? PERCEPTION</b><small>Input type detection and initial perception</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="3"><b>03 ? FEATURE INTELLIGENCE</b><small>Post-execution feature extraction and analysis</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="4"><b>04 ? PRELIMINARY REASONING</b><small>Evidence, concerns and uncertainty analysis</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="5"><b>05 ? AI DECISION ENGINE</b><small>Strategy and priority selection</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="6"><b>06 ? MUX PATH SELECTOR</b><small>Selects one path; MUX is not an AI model</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="7"><b>07 ? SPECIALIZED EXECUTION</b><small>Exactly one selected analysis engine</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="8"><b>08 ? EXECUTION FEEDBACK</b><small>Execution validation, review and security verdict</small><span class="stage-state">READY</span></div>
   </div>
   <div class="metric-note" id="aiArchitectureSummary" style="margin-top:13px">Enter URL, text, or a network packet and run the real AI controller.</div>
   <pre id="aiArchitectureResult">Waiting for /api/ai/analyze</pre>
@@ -509,33 +510,99 @@ setInterval(loadMuxStatus,30000);
     });
   }
 
+
   function markStages(r){
-    const stages = document.querySelectorAll('#aiArchitectureStages .ai-stage');
-    stages.forEach((el,index)=>{
-      el.classList.remove('active','error');
-      el.classList.add('done');
-      el.querySelector('.stage-state').textContent='COMPLETED';
+    const stages = Array.from(
+      document.querySelectorAll('#aiArchitectureStages .ai-stage')
+    );
+
+    const pipeline = Array.isArray(r.pipeline_order) ? r.pipeline_order : [];
+    const feedback = r.feedback && typeof r.feedback === 'object' ? r.feedback : {};
+    const feature = r.feature_result && typeof r.feature_result === 'object' ? r.feature_result : {};
+    const reasoning = r.preliminary_reasoning && typeof r.preliminary_reasoning === 'object'
+      ? r.preliminary_reasoning : {};
+    const finalReasoning = r.final_reasoning && typeof r.final_reasoning === 'object'
+      ? r.final_reasoning : {};
+    const execution = r.execution_result && typeof r.execution_result === 'object'
+      ? r.execution_result : {};
+    const finalDecision = r.final_decision && typeof r.final_decision === 'object'
+      ? r.final_decision : {};
+
+    const has = name => pipeline.includes(name);
+    const count = value => Array.isArray(value) ? value.length : 0;
+    const show = value => value === undefined || value === null || value === ''
+      ? '?' : String(value);
+
+    const checks = [
+      [has('AI_CORE_INITIALIZATION'), 'CONTROLLER INITIALIZED',
+        'Controller: ' + show(r.status)],
+      [has('PERCEPTION') && Object.keys(reasoning).length > 0,
+        'PERCEPTION COMPLETED',
+        'Input type: ' + show(reasoning.input_type || r.input_type)],
+      [has('FEATURE_INTELLIGENCE') && Object.keys(feature).length > 0,
+        'FEATURE ANALYSIS COMPLETED',
+        'Features: ' + show(feature.feature_count) +
+        ' ? Status: ' + show(feature.status)],
+      [has('PRELIMINARY_REASONING') && Object.keys(reasoning).length > 0,
+        'REASONING COMPLETED',
+        'Evidence: ' + count(reasoning.evidence) +
+        ' ? Concerns: ' + count(reasoning.concerns) +
+        ' ? Uncertainties: ' + count(reasoning.uncertainties)],
+      [has('AI_DECISION_ENGINE') && !!r.ai_selected_strategy &&
+        Object.keys(finalDecision).length > 0,
+        'STRATEGY SELECTED',
+        'Strategy: ' + show(r.ai_selected_strategy) +
+        ' ? Priority: ' + show(r.priority)],
+      [has('MUX_ROUTING') && !!r.mux_selected_path,
+        'MUX ROUTED',
+        'Path: ' + show(r.mux_selected_path) +
+        ' ? Selector: ' + show(r.mux_select_index)],
+      [has('SPECIALIZED_ENGINE_EXECUTION') && r.execution_started === true &&
+        Object.keys(execution).length > 0 && Number(r.engine_invocations) === 1,
+        'ENGINE EXECUTED',
+        'Calls: ' + show(r.engine_invocations) +
+        ' ? Result: ' + show(execution.status || execution.decision || execution.label || 'RETURNED')],
+      [has('EXECUTION_FEEDBACK') && Object.keys(feedback).length > 0,
+        'FEEDBACK COMPLETED',
+        'Feedback: ' + show(feedback.status) +
+        ' ? Review: ' + (feedback.review_required ? 'REQUIRED' : 'NOT REQUIRED')]
+    ];
+
+    let completed = 0;
+
+    stages.forEach((el, index) => {
+      const state = el.querySelector('.stage-state');
+      const detail = el.querySelector('small');
+      const item = checks[index];
+
+      el.classList.remove('done', 'active', 'error');
+
+      if (item && item[0]) {
+        el.classList.add('done');
+        state.textContent = item[1];
+        detail.textContent = item[2];
+        completed++;
+      } else {
+        el.classList.add('error');
+        state.textContent = 'NOT CONFIRMED';
+        detail.textContent = 'API response did not confirm this stage.';
+      }
     });
 
-    const path = r.mux_selected_path || r.ai_selected_path || '?';
-    const feedback = r.feedback || {};
-    const engineCount = r.engine_invocations ?? feedback.engine_invocations ?? '?';
-
-    stages[0].querySelector('.stage-state').textContent='CONTROLLER EXECUTED';
-    stages[1].querySelector('.stage-state').textContent='INPUT FEATURES EXTRACTED';
-    stages[2].querySelector('.stage-state').textContent='REASONING RETURNED';
-    stages[3].querySelector('.stage-state').textContent='STRATEGY: '+(r.ai_selected_strategy || 'SELECTED');
-    stages[4].querySelector('.stage-state').textContent='PATH: '+path;
-    stages[5].querySelector('.stage-state').textContent='ENGINE CALLS: '+engineCount;
-    stages[6].querySelector('.stage-state').textContent='FEATURE ANALYSIS RETURNED';
-    stages[7].querySelector('.stage-state').textContent='FEEDBACK: '+(feedback.status || r.status || 'RETURNED');
+    const verdict = show(r.security_verdict || feedback.security_verdict || 'NOT_CLASSIFIED');
+    const strategy = show(r.final_selected_strategy || r.ai_selected_strategy);
+    const path = show(r.mux_selected_path);
+    const next = show(r.next_action);
 
     summary.textContent =
-      'Selected path: '+path+
-      ' ? Strategy: '+(r.ai_selected_strategy || '?')+
-      ' ? Priority: '+(r.priority ?? '?')+
-      ' ? Engine invocations: '+engineCount+
-      ' ? Next action: '+(r.next_action || '?');
+      'Pipeline: ' + completed + '/8 confirmed' +
+      ' ? Verdict: ' + verdict +
+      ' ? Strategy: ' + strategy +
+      ' ? MUX path: ' + path +
+      ' ? Engine calls: ' + show(r.engine_invocations) +
+      ' ? Next action: ' + next;
+
+    return completed === 8;
   }
 
   run.addEventListener('click',async function(){
