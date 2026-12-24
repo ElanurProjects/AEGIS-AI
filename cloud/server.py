@@ -243,7 +243,7 @@ async def ai_analyze(payload: AIAnalysisRequest):
         raise HTTPException(400, str(exc))
     except Exception as exc:
         print("AEGIS AI ANALYSIS ERROR:", repr(exc), flush=True)
-        raise HTTPException(500, "AI analiz islemi tamamlanamadi.")
+        raise HTTPException(500, f"AI_ANALYSIS_DEBUG: {type(exc).__name__}: {exc}")
 
 
 @app.post("/api/ingest")

@@ -1,4 +1,4 @@
-﻿
+
 import ctypes
 import os
 import threading
@@ -134,6 +134,15 @@ def _load_engine():
                         ctypes.c_uint64,
                         ctypes.c_uint64,
                     ],
+                ),
+                "aegis_half_adder": (
+                    ctypes.c_uint32,
+                    [ctypes.c_uint64, ctypes.c_uint64],
+                ),
+
+                "aegis_full_adder": (
+                    ctypes.c_uint32,
+                    [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64],
                 ),
                 "aegis_packet_features": (
                     ctypes.c_uint32,
@@ -315,6 +324,35 @@ def run_logical_alu(a, b, operation):
         )
 
     return _call("logical_alu", a, b, operation)
+
+
+def run_half_adder(a, b):
+    a = _to_uint64(a, "A")
+    b = _to_uint64(b, "B")
+
+    if a not in (0, 1) or b not in (0, 1):
+        raise ValueError("Half Adder inputs must be 0 or 1.")
+
+    packed = _call("aegis_half_adder", a, b)
+    return {
+        "sum": packed & 1,
+        "carry": (packed >> 1) & 1,
+    }
+
+
+def run_full_adder(a, b, carry_in):
+    a = _to_uint64(a, "A")
+    b = _to_uint64(b, "B")
+    carry_in = _to_uint64(carry_in, "carry_in")
+
+    if any(value not in (0, 1) for value in (a, b, carry_in)):
+        raise ValueError("Full Adder inputs must be 0 or 1.")
+
+    packed = _call("aegis_full_adder", a, b, carry_in)
+    return {
+        "sum": packed & 1,
+        "carry": (packed >> 1) & 1,
+    }
 
 
 # ============================================================
@@ -793,9 +831,3 @@ if __name__ == "__main__":
     print("NOT:", run_logical_alu(12, 0, 3))
 
     print("\nASSEMBLY BRIDGE TESTS COMPLETED.")
-
-
-
-
-
-
