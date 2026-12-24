@@ -1,4 +1,4 @@
-﻿
+
 import hashlib
 import json
 import re
@@ -18,6 +18,10 @@ class SecurityLab:
 
         self.intelligence = SecurityIntelligence(logger)
         self.packet_analyzer = AegisPacketAnalyzer()
+        self._aegis_threat_engine = None
+        self._aegis_threat_engine_error = None
+        self._initialize_aegis_threat_engine()
+        self._initialize_uci_phishing_engine()
         self.ocr = None
 
         self._lock = threading.RLock()
@@ -59,8 +63,395 @@ class SecurityLab:
         )
 
     # ==================================================
+    # AEGIS UCI 30-FEATURE NASM MODEL
+    # ==================================================
+
+    def _initialize_uci_phishing_engine(self):
+        self._uci_phishing_engine = None
+        self._uci_phishing_engine_error = None
+        self._uci_phishing_training_result = None
+
+        try:
+            from ai_engine.uci_phishing_bridge import UCIPhishingBridge
+
+            self._uci_phishing_engine = UCIPhishingBridge()
+            self._uci_phishing_training_result = (
+                self._uci_phishing_engine.train_from_file()
+            )
+        except Exception as error:
+            self._uci_phishing_engine = None
+            self._uci_phishing_engine_error = (
+                f"{type(error).__name__}: {error}"
+            )
+
+    def analyze_uci_phishing_features(self, features):
+        """Analyze an explicit 30-value UCI feature vector using NASM."""
+        if self._uci_phishing_engine is None:
+            raise RuntimeError(
+                "UCI phishing engine unavailable: "
+                f"{self._uci_phishing_engine_error}"
+            )
+
+        result = self._uci_phishing_engine.predict(features)
+        result["source"] = "UCI_30_FEATURE_VECTOR"
+        result["model_training"] = self._uci_phishing_training_result
+        return result
+
+    def uci_phishing_engine_status(self):
+        if self._uci_phishing_engine is None:
+            return {
+                "loaded": False,
+                "error": self._uci_phishing_engine_error,
+            }
+
+        return self._uci_phishing_engine.status()
+
+
+    # ==================================================
     # NETWORK SECURITY
     # ==================================================
+
+
+    # ==================================================
+    # AEGIS NASM THREAT ENGINE INTEGRATION
+    # ==================================================
+
+    def _initialize_aegis_threat_engine(self):
+        from pathlib import Path
+
+        self._aegis_threat_engine = None
+        self._aegis_threat_engine_error = None
+        self._aegis_training_load_error = None
+        self._aegis_training_load_result = None
+        self._aegis_training_data_path = None
+
+        try:
+            from ai_engine.threat_engine_bridge import ThreatEngineBridge
+
+            self._aegis_threat_engine = ThreatEngineBridge()
+
+            project_root = Path(__file__).resolve().parents[1]
+            training_file = (
+                project_root
+                / "assembly"
+                / "threat_engine_integration"
+                / "training_data"
+                / "labeled_records.jsonl"
+            )
+            self._aegis_training_data_path = str(training_file)
+
+            if training_file.is_file():
+                try:
+                    self._aegis_training_load_result = (
+                        self._aegis_threat_engine.load_training_file(
+                            training_file
+                        )
+                    )
+                except Exception as training_error:
+                    self._aegis_training_load_error = (
+                        f"{type(training_error).__name__}: "
+                        f"{training_error}"
+                    )
+
+        except Exception as error:
+            self._aegis_threat_engine = None
+            self._aegis_threat_engine_error = (
+                f"{type(error).__name__}: {error}"
+            )
+
+    @staticmethod
+
+    def _aegis_feature_mask(flags):
+        names = (
+            "credential_request",
+            "suspicious_url",
+            "urgency_language",
+            "malicious_payload",
+            "abnormal_frequency",
+            "unauthorized_access",
+            "network_anomaly",
+            "known_benign",
+        )
+        mask = 0
+        for bit, name in enumerate(names):
+            if flags.get(name) is True:
+                mask |= 1 << bit
+        return mask
+
+    def _aegis_packet_feature_mask(self, packet, extracted):
+        packet = packet if isinstance(packet, dict) else {}
+        extracted = extracted if isinstance(extracted, dict) else {}
+
+        def explicit_true(*keys):
+            return any(
+                packet.get(key) is True or extracted.get(key) is True
+                for key in keys
+            )
+
+        flags = {
+            "credential_request": explicit_true(
+                "credential_request", "requests_credentials"
+            ),
+            "suspicious_url": explicit_true(
+                "suspicious_url", "url_is_suspicious"
+            ),
+            "urgency_language": explicit_true(
+                "urgency_language", "urgent_content"
+            ),
+            "malicious_payload": explicit_true(
+                "malicious_payload", "payload_malicious"
+            ),
+            "abnormal_frequency": explicit_true(
+                "abnormal_frequency", "packet_rate_anomaly",
+                "high_packet_rate"
+            ),
+            "unauthorized_access": explicit_true(
+                "unauthorized_access", "authentication_failed",
+                "access_denied"
+            ),
+            "network_anomaly": explicit_true(
+                "network_anomaly", "anomaly_detected"
+            ),
+            "known_benign": False,
+        }
+
+        for data in (packet, extracted):
+            try:
+                if int(data.get("failed_connections", 0) or 0) > 0:
+                    flags["unauthorized_access"] = True
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+        return SecurityLab._aegis_feature_mask(flags)
+
+    @staticmethod
+
+    def _aegis_ocr_feature_mask(result):
+        result = result if isinstance(result, dict) else {}
+        threat = result.get("threat_analysis", result)
+        if not isinstance(threat, dict):
+            threat = {}
+
+        text = " ".join(
+            str(result.get(key, "") or "")
+            for key in ("extracted_text", "text", "ocr_text")
+        ).lower()
+
+        categories = threat.get(
+            "categories",
+            threat.get("matched_categories", result.get(
+                "categories", result.get("matched_categories", [])
+            ))
+        )
+        findings = threat.get(
+            "findings", result.get("findings", [])
+        )
+        urls = threat.get(
+            "urls",
+            threat.get("detected_urls", result.get(
+                "urls", result.get("detected_urls", [])
+            ))
+        )
+
+        if isinstance(categories, str):
+            categories = [categories]
+        if isinstance(findings, str):
+            findings = [findings]
+        if not isinstance(categories, (list, tuple, set)):
+            categories = []
+        if not isinstance(findings, (list, tuple, set)):
+            findings = []
+
+        category_text = " ".join(str(x) for x in categories).lower()
+        finding_text = " ".join(str(x) for x in findings).lower()
+        evidence = " ".join((text, category_text, finding_text))
+
+        credential_terms = (
+            "password", "passcode", "verify your account", "login",
+            "sign in", "credentials", "parola", "\u015fifre",
+            "hesap do\u011frula", "kimlik bilgileri"
+        )
+        urgency_terms = (
+            "immediately", "urgent", "act now", "within 24 hours",
+            "account suspended", "verify now", "hemen", "acil",
+            "derhal", "son \u015fans"
+        )
+        malicious_terms = (
+            "malicious payload", "malware", "ransomware",
+            "trojan", "payload detected"
+        )
+        unauthorized_terms = (
+            "unauthorized access", "access denied", "unauthorized login",
+            "yetkisiz eri\u015fim", "izinsiz eri\u015fim"
+        )
+
+        suspicious_category = any(term in category_text for term in (
+            "suspicious_url", "phishing", "malicious_url",
+            "credential_theft", "financial_fraud"
+        ))
+        suspicious_finding = any(term in finding_text for term in (
+            "suspicious_url", "malicious_url", "phishing_url"
+        ))
+
+        suspicious_urls = (
+            threat.get("suspicious_urls", result.get("suspicious_urls", []))
+        )
+        if not isinstance(suspicious_urls, (list, tuple, set)):
+            suspicious_urls = []
+
+        url_risk = str(threat.get(
+            "url_risk", result.get("url_risk", "")
+        )).upper()
+
+        flags = {
+            "credential_request": (
+                threat.get("credential_request") is True
+                or result.get("credential_request") is True
+                or any(term in evidence for term in credential_terms)
+            ),
+            "suspicious_url": (
+                threat.get("suspicious_url") is True
+                or result.get("suspicious_url") is True
+                or bool(suspicious_urls)
+                or suspicious_category
+                or suspicious_finding
+                or url_risk in ("HIGH", "CRITICAL")
+            ),
+            "urgency_language": (
+                threat.get("urgency_language") is True
+                or any(term in evidence for term in urgency_terms)
+            ),
+            "malicious_payload": (
+                threat.get("malicious_payload") is True
+                or any(term in evidence for term in malicious_terms)
+            ),
+            "abnormal_frequency": False,
+            "unauthorized_access": (
+                threat.get("unauthorized_access") is True
+                or any(term in evidence for term in unauthorized_terms)
+            ),
+            "network_anomaly": threat.get("network_anomaly") is True,
+            "known_benign": False,
+        }
+
+        # URL bulunmasi tek basina supheli oldugunu kanitlamaz.
+        return SecurityLab._aegis_feature_mask(flags)
+
+
+    def _attach_aegis_explainable_decision(self, result, source):
+        if not isinstance(result, dict):
+            return result
+
+        payload = result.get("nasm_threat_engine")
+        if not isinstance(payload, dict):
+            return result
+
+        try:
+            from assembly.threat_engine_integration.explainable_ai.decision_engine import evaluate
+            analysis_source = payload.get("source", source)
+            payload["explainable_decision"] = evaluate(
+                payload, analysis_source
+            )
+        except Exception as error:
+            payload["explainable_decision"] = {
+                "engine": "AEGIS Explainable Decision Engine",
+                "decision": "UNKNOWN",
+                "severity": "UNASSESSED",
+                "recommendation": "MANUAL_REVIEW",
+                "source": source,
+                "evidence": [],
+                "explanation": (
+                    "Explainable decision integration failed: "
+                    + type(error).__name__
+                ),
+                "executed": False,
+            }
+
+        return result
+
+    def _apply_aegis_threat_engine(self, result, feature_mask, source):
+        if not isinstance(result, dict):
+            return self._attach_aegis_explainable_decision(result, source)
+
+        engine = self._aegis_threat_engine
+        if engine is None:
+            result["nasm_threat_engine"] = {
+                "available": False,
+                "executed": False,
+                "status": "UNAVAILABLE",
+                "error": self._aegis_threat_engine_error,
+                "feature_mask": int(feature_mask),
+                "source": source,
+            }
+            return self._attach_aegis_explainable_decision(result, source)
+
+        try:
+            mux_route = engine.select_analysis_path(source)
+            analysis = engine.analyze(int(feature_mask))
+
+            def read_value(obj, key, default=None):
+                if isinstance(obj, dict):
+                    return obj.get(key, default)
+                return getattr(obj, key, default)
+
+            decision = int(read_value(analysis, "decision_code",
+                                      read_value(analysis, "decision", 2)))
+            probability = int(read_value(analysis, "malicious_probability", 0))
+
+            decision_names = {0: "BENIGN", 1: "MALICIOUS", 2: "UNKNOWN"}
+
+            payload = {
+                "available": True,
+                "executed": True,
+                "status": decision_names.get(decision, "UNKNOWN"),
+                "decision": decision,
+                "feature_mask": int(feature_mask),
+                "malicious_probability_basis_points": probability,
+                "malicious_probability_percent": round(probability / 100, 2),
+                "benign_log_score": int(read_value(analysis, "benign_log_score", 0)),
+                "malicious_log_score": int(read_value(analysis, "malicious_log_score", 0)),
+                "source": source,
+                "mux_route": mux_route,
+            }
+
+            if decision != 2:
+                policy = engine.probability_policy(probability)
+                severity = int(read_value(policy, "severity", 0))
+                recommendation = int(read_value(policy, "recommendation", 0))
+                payload["policy"] = {
+                    "severity": {
+                        0: "LOW", 1: "GUARDED", 2: "HIGH", 3: "CRITICAL"
+                    }.get(severity, "UNKNOWN"),
+                    "recommendation": {
+                        0: "NORMAL_MONITORING",
+                        1: "ENHANCED_MONITORING",
+                        2: "SECURITY_REVIEW",
+                        3: "ISOLATION_RECOMMENDED",
+                    }.get(recommendation, "UNKNOWN"),
+                }
+            else:
+                payload["policy"] = None
+
+            status = getattr(engine, "training_status", None)
+            if status is not None:
+                payload["training_status"] = status
+
+            result["nasm_threat_engine"] = payload
+
+        except Exception as error:
+            result["nasm_threat_engine"] = {
+                "available": True,
+                "executed": False,
+                "status": "ERROR",
+                "error": f"{type(error).__name__}: {error}",
+                "feature_mask": int(feature_mask),
+                "source": source,
+            }
+
+        return self._attach_aegis_explainable_decision(result, source)
+
+
+    # _aegis_threat_engine_integration_v1
 
     def analyze_packet(self, packet):
         normalized = dict(packet)
@@ -94,6 +485,13 @@ class SecurityLab:
         result["features"] = feature_values
         result["feature_explanations"] = features.get(
             "feature_explanations", {}
+        )
+
+        nasm_feature_mask = self._aegis_packet_feature_mask(
+            normalized, feature_values
+        )
+        self._apply_aegis_threat_engine(
+            result, nasm_feature_mask, "NETWORK_PACKET"
         )
 
         def safe_uint(value):
@@ -315,6 +713,14 @@ class SecurityLab:
                 {"error": assembly.get("error")}
             )
 
+        nasm_feature_mask = self._aegis_ocr_feature_mask(result)
+        mux_route = self._aegis_threat_engine.select_analysis_path(
+            "OCR_TEXT_OR_IMAGE"
+        )
+        result["mux_route"] = mux_route
+        self._apply_aegis_threat_engine(
+            result, nasm_feature_mask, "OCR_TEXT_OR_IMAGE"
+        )
         return result
 
     def analyze_image(self, image_path, language="eng+tur"):
@@ -657,5 +1063,6 @@ class SecurityLab:
                 "load_error": self.baseline_load_error
             }
         }
+
 
 

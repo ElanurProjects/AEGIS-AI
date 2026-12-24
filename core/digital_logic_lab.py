@@ -496,3 +496,19 @@ class DigitalLogicLab:
 
     def get_history(self):
         return list(self.history)
+
+def _aegis_nasm_mux_route(self, source, engine=None):
+    """Route a lab analysis request through the native NASM x86-64 MUX."""
+    if engine is None:
+        from ai_engine.threat_engine_bridge import ThreatEngineBridge
+        engine = ThreatEngineBridge()
+
+    route = engine.select_analysis_path(source)
+
+    self.last_mux_route = dict(route)
+    return dict(route)
+
+
+# Expose the native MUX selector through the digital logic laboratory.
+DigitalLogicLab.route_analysis = _aegis_nasm_mux_route
+

@@ -164,6 +164,12 @@ async def aegis_threat_intelligence_status():
     }
 
 # END AEGIS CLOUD UCI DATASET LOADER
+class AIAnalysisRequest(BaseModel):
+    input_type: str = Field(min_length=1, max_length=32)
+    data: str | dict
+    language: str = Field(default="eng+tur", max_length=20)
+
+
 class SafeEvent(BaseModel):
     timestamp: str = Field(max_length=64)
     event_type: str = Field(min_length=1, max_length=100)
@@ -188,6 +194,39 @@ async def health():
         "event_count": len(events),
         "time": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@app.post("/api/ai/analyze")
+async def ai_analyze(payload: AIAnalysisRequest):
+    from core.aegis_controller import get_controller
+
+    kind = payload.input_type.strip().lower()
+    if kind not in ("url", "text", "network_packet"):
+        raise HTTPException(
+            400,
+            "Desteklenen tipler: url, text, network_packet"
+        )
+
+    if kind in ("url", "text") and not isinstance(payload.data, str):
+        raise HTTPException(400, "Bu analiz tipi metin veri gerektirir.")
+
+    if kind == "network_packet" and not isinstance(payload.data, dict):
+        raise HTTPException(400, "network_packet i?in JSON nesnesi gereklidir.")
+
+    try:
+        controller = get_controller()
+        result = controller.ai_route_and_execute(
+            input_type=kind,
+            data=payload.data,
+            language=payload.language
+        )
+        return {"success": True, "result": result}
+
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        print("AEGIS AI ANALYSIS ERROR:", repr(exc), flush=True)
+        raise HTTPException(500, "AI analiz islemi tamamlanamadi.")
 
 
 @app.post("/api/ingest")

@@ -1,4 +1,4 @@
-﻿
+
 from threading import RLock
 from datetime import datetime
 import traceback
@@ -166,6 +166,40 @@ class AegisController:
                     "ocr_service": True,
                     "sha256_integrity": True
                 }
+            )
+
+            # CENTRAL AI CORE + TRAINED NASM UCI MODEL
+            self._console("AI_CORE", "MODULE_INITIALIZING")
+
+            from ai_engine.aegis_ai_core import AegisAICore
+            from ai_engine.uci_phishing_bridge import UCIPhishingBridge
+
+            self.components["ai_core"] = AegisAICore()
+
+            uci_model = UCIPhishingBridge()
+            training_result = uci_model.train_from_file()
+            self.components["uci_phishing"] = uci_model
+
+            from ai_engine.aegis_perception_engine import AegisPerceptionEngine
+            self.components["perception"] = AegisPerceptionEngine(
+                self.components["security"]
+            )
+            from ai_engine.aegis_feature_intelligence import AegisFeatureIntelligence
+            self.components["feature_intelligence"] = AegisFeatureIntelligence()
+            from ai_engine.aegis_reasoning_engine import AegisReasoningEngine
+            self.components["reasoning"] = AegisReasoningEngine()
+            from ai_engine.aegis_decision_engine import AegisDecisionEngine
+            self.components["decision_engine"] = AegisDecisionEngine()
+
+            from ai_engine.aegis_execution_feedback import AegisExecutionFeedback
+            self.components["execution_feedback"] = AegisExecutionFeedback()
+
+
+
+            self._console(
+                "AI_CORE",
+                "AI_CORE_CONNECTED_TO_NASM_MODEL",
+                details=training_result
             )
 
             self._register_labs()
@@ -904,8 +938,312 @@ class AegisController:
             raise
 
     # ==================================================
+    # CENTRAL AI ANALYSIS
+    # ==================================================
+
+    def ai_analyze_uci_features(self, objective, features):
+        """
+        AI Core selects the UCI phishing path and executes
+        the trained NASM model using an explicit 30-feature vector.
+        """
+        with self.lock:
+            core = self.components["ai_core"]
+            model = self.components["uci_phishing"]
+
+            plan = core.create_plan(
+                input_type="url",
+                objective=objective,
+                available_models=["UCI_PHISHING"]
+            )
+
+            prediction = model.predict(features)
+
+            result = {
+                **plan,
+                "model_prediction": prediction,
+                "status": "EXECUTED",
+                "requires_review": True
+            }
+
+            core.last_decision = result
+
+            self._console(
+                "AI_CORE",
+                "AI_ANALYSIS_EXECUTED",
+                details={
+                    "selected_model": plan["decision"]["selected_model"],
+                    "processing_path": plan["decision"]["processing_path"],
+                    "prediction": prediction["decision"],
+                    "engine": prediction["engine"]
+                }
+            )
+
+            return result
+
+    # ==================================================
+    def perceive_input(self, input_type, data, language="eng+tur"):
+        """Route input through the unified perception layer."""
+        with self.lock:
+            return self.components["perception"].perceive(
+                input_type=input_type,
+                data=data,
+                language=language
+            )
+
     # SECURITY LAB
     # ==================================================
+
+    def analyze_features(self, input_type, data, language="eng+tur"):
+        """Perceive input and extract structured features."""
+        with self.lock:
+            perception = self.components["perception"].perceive(
+                input_type=input_type,
+                data=data,
+                language=language
+            )
+            result = self.components["feature_intelligence"].analyze({
+                "input_type": input_type,
+                "data": perception
+            })
+            result["perception_status"] = perception.get("status", "UNKNOWN")
+            return result
+
+
+    def ai_route_and_execute(self, input_type, data, language="eng+tur"):
+        """Extract lightweight indicators, let AI choose, then execute one MUX path."""
+        import re
+        import ipaddress
+        from urllib.parse import urlparse
+
+        aliases = {
+            "website": "url", "web": "url",
+            "document": "image", "screenshot": "image",
+            "traffic": "network_packet", "network": "network_packet",
+            "packet": "network_packet",
+        }
+        kind = aliases.get(str(input_type).strip().lower(),
+                           str(input_type).strip().lower())
+
+        if kind not in {"url", "text", "network_packet", "image"}:
+            raise ValueError("Unsupported input type: " + kind)
+        if data is None or data == "":
+            raise ValueError("Input cannot be empty.")
+
+        # 1. Preliminary feature extraction: NO security engine is called here.
+        groups = {}
+
+        if kind == "url":
+            value = str(data).strip()
+            parsed = urlparse(value if "://" in value else "http://" + value)
+            host = parsed.hostname or ""
+            try:
+                ipaddress.ip_address(host)
+                is_ip = True
+            except ValueError:
+                is_ip = False
+
+            groups["url"] = {
+                "url_length": len(value),
+                "uses_https": parsed.scheme.lower() == "https",
+                "hostname": host,
+                "hostname_is_ip": is_ip,
+                "punycode_domain": "xn--" in host.lower(),
+                "hyphen_count": host.count("-"),
+                "subdomain_count": max(0, len(host.split(".")) - 2),
+                "contains_at_symbol": "@" in value,
+                "has_query": bool(parsed.query),
+                "path_depth": len([x for x in parsed.path.split("/") if x]),
+                "heuristic_findings": [],
+                "perception_suspicious": False,
+            }
+
+        elif kind == "text":
+            value = str(data)
+            lower = value.lower()
+            groups["text"] = {
+                "character_count": len(value),
+                "word_count": len(value.split()),
+                "url_count": len(re.findall(r"https?://\S+", value, re.I)),
+                "detected_urls": re.findall(r"https?://\S+", value, re.I),
+                "credential_language_matches": [
+                    x for x in ("password", "login", "credential", "sifre", "parola")
+                    if x in lower
+                ],
+                "urgency_language_matches": [
+                    x for x in ("urgent", "immediately", "act now", "acil", "hemen")
+                    if x in lower
+                ],
+                "malware_language_matches": [
+                    x for x in ("ransomware", "malware", "trojan")
+                    if x in lower
+                ],
+                "engine_findings": [],
+            }
+
+        elif kind == "network_packet":
+            if not isinstance(data, dict):
+                raise TypeError("Network packet input must be a dictionary.")
+            groups["network_packet"] = {
+                "assembly_input_features": {
+                    key: data.get(key, 0)
+                    for key in (
+                        "packet_size", "packet_rate",
+                        "failed_connections", "unusual_port"
+                    )
+                }
+            }
+
+        else:
+            groups["image"] = {
+                "ocr_text_available": False,
+                "ocr_character_count": 0,
+                "detected_urls": [],
+                "suspicious_urls": [],
+            }
+
+        preliminary = {
+            "input_type": kind,
+            "feature_groups": groups,
+            "feature_count": sum(len(v) for v in groups.values()),
+        }
+
+        # 2. AI reasons and selects a path before any specialized engine runs.
+        preliminary_reasoning = self.components["reasoning"].analyze(preliminary)
+        decision = self.components["decision_engine"].decide(
+            preliminary_reasoning
+        )
+
+        paths = [
+            "URL_SECURITY_ANALYSIS",
+            "TEXT_THREAT_ANALYSIS",
+            "NETWORK_THREAT_ANALYSIS",
+            "IMAGE_CONTENT_ANALYSIS",
+            "GENERAL_ANALYSIS",
+        ]
+
+        selected_path = decision["selected_analysis_path"]
+        if selected_path not in paths:
+            raise ValueError("AI selected an unsupported MUX path.")
+
+        # 3. MUX selects exactly one path.
+        select = paths.index(selected_path)
+        mux_output = self.execute_mux(paths, select)
+
+        # 4. Invoke the selected analysis engine exactly once.
+        if mux_output == "URL_SECURITY_ANALYSIS":
+            execution = self.components["perception"].perceive(
+                "url", data, language
+            )
+            perception = execution
+
+        elif mux_output == "TEXT_THREAT_ANALYSIS":
+            engine_result = self.components["security"].analyze_text(str(data))
+            perception = {
+                "input_type": "text",
+                "extracted": {"text": str(data)},
+                "engine_result": engine_result,
+                "status": "PERCEPTION_COMPLETED",
+            }
+            execution = engine_result
+
+        elif mux_output == "NETWORK_THREAT_ANALYSIS":
+            engine_result = self.components["security"].analyze_packet(dict(data))
+            perception = {
+                "input_type": "network_packet",
+                "extracted": {
+                    "features": engine_result.get("features", {}),
+                    "feature_explanations": engine_result.get(
+                        "feature_explanations", {}
+                    ),
+                    "assembly_feature_mask": engine_result.get(
+                        "assembly_feature_mask"
+                    ),
+                },
+                "engine_result": engine_result,
+                "status": "PERCEPTION_COMPLETED",
+            }
+            execution = engine_result
+
+        elif mux_output == "IMAGE_CONTENT_ANALYSIS":
+            execution = self.components["perception"].perceive(
+                "image", data, language
+            )
+            perception = execution
+
+        else:
+            execution = {
+                "status": "ADDITIONAL_ANALYSIS_REQUIRED",
+                "message": "No specialized engine selected.",
+            }
+            perception = {
+                "input_type": kind,
+                "extracted": {},
+                "engine_result": {},
+            }
+
+        # 5. Analyze the already-produced engine result; do not invoke it again.
+        feature_result = self.components["feature_intelligence"].analyze(
+            perception
+        )
+        final_reasoning = self.components["reasoning"].analyze(feature_result)
+
+        feedback = self.components["execution_feedback"].evaluate(
+            execution_result=execution,
+            feature_result=feature_result,
+            final_reasoning=final_reasoning,
+            selected_path=selected_path,
+            mux_path=mux_output,
+            engine_invocations=1,
+        )
+
+        return {
+            "status": "MUX_EXECUTION_COMPLETED",
+            "feedback": feedback,
+            "pipeline_order": [
+                "PRELIMINARY_FEATURE_EXTRACTION",
+                "AI_REASONING",
+                "AI_PATH_SELECTION",
+                "MUX_ROUTING",
+                "SINGLE_ENGINE_EXECUTION",
+                "POST_EXECUTION_FEATURE_ANALYSIS",
+                "FINAL_REASONING",
+            ],
+            "ai_selected_strategy": decision["selected_strategy"],
+            "ai_selected_path": selected_path,
+            "mux_selected_path": mux_output,
+            "mux_select_index": select,
+            "next_action": decision["next_action"],
+            "priority": decision["priority"],
+            "preliminary_reasoning": preliminary_reasoning,
+            "execution_result": execution,
+            "feature_result": feature_result,
+            "final_reasoning": final_reasoning,
+            "security_verdict": "NOT_DECIDED",
+            "execution_started": True,
+            "engine_invocations": 1,
+        }
+
+    def ai_decide_input(self, input_type, data, language="eng+tur"):
+        """Reason about input and select the next analysis strategy."""
+        reasoning = self.reason_about_input(
+            input_type=input_type,
+            data=data,
+            language=language
+        )
+        decision = self.components["decision_engine"].decide(reasoning)
+        decision["reasoning_result"] = reasoning
+        return decision
+
+    def reason_about_input(self, input_type, data, language="eng+tur"):
+        """Run perception, feature extraction and evidence reasoning."""
+        feature_result = self.analyze_features(
+            input_type=input_type,
+            data=data,
+            language=language
+        )
+        reasoning_result = self.components["reasoning"].analyze(feature_result)
+        reasoning_result["feature_result"] = feature_result
+        return reasoning_result
 
     def security_analyze_packet(self, packet):
         with self.lock:
