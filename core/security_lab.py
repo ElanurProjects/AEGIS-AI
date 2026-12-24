@@ -714,13 +714,18 @@ class SecurityLab:
             )
 
         nasm_feature_mask = self._aegis_ocr_feature_mask(result)
-        mux_route = self._aegis_threat_engine.select_analysis_path(
-            "OCR_TEXT_OR_IMAGE"
-        )
-        result["mux_route"] = mux_route
+
+        # Threat engine unavailable olsa bile OCR/text analizi tamamlanabilsin.
         self._apply_aegis_threat_engine(
             result, nasm_feature_mask, "OCR_TEXT_OR_IMAGE"
         )
+
+        threat_result = result.get("nasm_threat_engine", {})
+        if isinstance(threat_result, dict):
+            mux_route = threat_result.get("mux_route")
+            if mux_route:
+                result["mux_route"] = mux_route
+
         return result
 
     def analyze_image(self, image_path, language="eng+tur"):

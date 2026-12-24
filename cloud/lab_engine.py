@@ -1,4 +1,4 @@
-﻿from cloud.native_threat import analyze_native_threat
+from cloud.native_threat import analyze_native_threat
 from typing import Any
 import time
 
@@ -379,6 +379,7 @@ def explainable_ai(payload):
         if native_status == "EXECUTED"
         else "UNKNOWN"
     )
+    model_decision = native_decision
 
     probability_bp = native_model.get(
         "malicious_probability_basis_points"
@@ -429,7 +430,11 @@ def explainable_ai(payload):
         else "NASM statistical model unavailable or insufficient"
     )
 
+    mux_route = _aegis_mux_route_metadata("NETWORK_PACKET")
+
     return {
+        "mux_route": mux_route,
+        "analysis_source": "NETWORK_PACKET",
         "engine": "AEGIS Explainable Threat Analysis Engine",
         "model_type": model_type,
         "statistical_model": native_model,
@@ -439,7 +444,7 @@ def explainable_ai(payload):
             else native_model.get("classification_quality", "UNKNOWN")
         ),
         "decision": "KNOWN_PHISHING" if source_known_phishing else native_decision,
-        "model_decision": native_decision,
+        "model_decision": model_decision,
         "source_verdict": "KNOWN_PHISHING" if source_known_phishing else data.get("source_verdict"),
         "risk_level": "HIGH" if source_known_phishing else level,
         "risk_score": 100 if source_known_phishing else model_risk_score,
@@ -545,7 +550,9 @@ def run_lab(name, payload):
         return assembly(payload.get("source", ""))
 
     if name in ("explainable_ai", "explainable", "xai"):
-        return explainable_ai(payload)
+        result = explainable_ai(payload)
+        result["lab"] = "explainable_ai"
+        return result
 
     if name in ("self_test", "system_self_test"):
         xai = explainable_ai({
@@ -582,6 +589,10 @@ def run_lab(name, payload):
     raise ValueError("Unknown laboratory")
 
 
+def _aegis_mux_route_metadata(source):
+    """Route lab analysis through the native NASM x86-64 MUX."""
+    from ai_engine.threat_engine_bridge import ThreatEngineBridge
 
-
+    engine = ThreatEngineBridge()
+    return engine.select_analysis_path(source)
 

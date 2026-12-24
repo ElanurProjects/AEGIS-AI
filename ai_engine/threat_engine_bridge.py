@@ -37,54 +37,55 @@ class ThreatEngineBridge:
     _training_lock = threading.RLock()
 
     def __init__(self, dll_path=None):
-        if os.name != "nt":
-            raise OSError("Windows is required.")
+        project_root = Path(__file__).resolve().parents[1]
+        self._linux_abi = os.name != "nt"
 
-        if dll_path is None:
-            project_root = Path(__file__).resolve().parents[1]
-            dll_path = (
-                project_root / "assembly"
-                / "threat_engine_integration"
-                / "aegis_threat_engine.dll"
+        if self._linux_abi:
+            native_dir = project_root / "cloud" / "native"
+            dll_path = Path(dll_path) if dll_path else native_dir / "libaegis_threat_linux.so"
+            self.mux_dll_path = native_dir / "libaegis_mux_linux.so"
+            loader = ctypes.CDLL
+        else:
+            dll_path = Path(dll_path) if dll_path else (
+                project_root / "assembly" / "threat_engine_integration" / "aegis_threat_engine.dll"
             )
+            self.mux_dll_path = dll_path.parent / "aegis_mux.dll"
+            loader = ctypes.WinDLL
 
         self.dll_path = Path(dll_path).resolve()
+        self.mux_dll_path = self.mux_dll_path.resolve()
         if not self.dll_path.is_file():
             raise FileNotFoundError(str(self.dll_path))
-
-        self.dll = ctypes.WinDLL(str(self.dll_path))
-
-        # NASM x86-64 MUX selector DLL
-        self.mux_dll_path = self.dll_path.parent / "aegis_mux.dll"
         if not self.mux_dll_path.is_file():
             raise FileNotFoundError(str(self.mux_dll_path))
 
-        self.mux_dll = ctypes.WinDLL(str(self.mux_dll_path))
+        self.dll = loader(str(self.dll_path))
+        self.mux_dll = loader(str(self.mux_dll_path))
         self._mux_select = self.mux_dll.aegis_mux_select
         self._mux_select.argtypes = [
             ctypes.POINTER(ctypes.c_uint64),
-            ctypes.c_uint32,
+            ctypes.c_uint64 if self._linux_abi else ctypes.c_uint32,
             ctypes.c_uint32,
             ctypes.POINTER(ctypes.c_uint32),
         ]
         self._mux_select.restype = ctypes.c_uint64
 
-        self._ratio = self.dll.aegis_probability_ratio_q32
+        self._ratio = getattr(self.dll, "aegis_probability_ratio_q32_sysv" if self._linux_abi else "aegis_probability_ratio_q32")
         self._ratio.argtypes = [ctypes.c_uint64, ctypes.c_uint64]
         self._ratio.restype = ctypes.c_int64
 
-        self._log2 = self.dll.aegis_fixed_log2_q32
+        self._log2 = getattr(self.dll, "aegis_fixed_log2_q32_sysv" if self._linux_abi else "aegis_fixed_log2_q32")
         self._log2.argtypes = [ctypes.c_uint64]
         self._log2.restype = ctypes.c_int64
 
-        self._analyze = self.dll.aegis_threat_analyze
+        self._analyze = getattr(self.dll, "aegis_threat_analyze_sysv" if self._linux_abi else "aegis_threat_analyze")
         self._analyze.argtypes = [
             ctypes.c_uint64,
             ctypes.POINTER(ThreatAnalysisResult),
         ]
         self._analyze.restype = ctypes.c_uint32
 
-        self._policy = self.dll.aegis_probability_policy
+        self._policy = getattr(self.dll, "aegis_probability_policy_sysv" if self._linux_abi else "aegis_probability_policy")
         self._policy.argtypes = [
             ctypes.c_uint32,
             ctypes.POINTER(ThreatPolicyResult),

@@ -1201,11 +1201,61 @@ class AegisController:
             }
             perception["uci_model_prediction"] = uci_result
 
-        # 5. Analyze the already-produced engine result; do not invoke it again.
+        # AEGIS_OPENPHISH_FINAL_VALIDATION
+        # Check the analyzed URL against the live OpenPhish community feed.
+        url_reputation = None
+        if kind == "url":
+            import urllib.request
+
+            checked_url = str(data).strip()
+            try:
+                request = urllib.request.Request(
+                    "https://openphish.com/feed.txt",
+                    headers={"User-Agent": "AEGIS-Threat-Intelligence/1.0"}
+                )
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    feed = response.read(1024 * 1024).decode(
+                        "utf-8", errors="replace"
+                    )
+                normalize_url = lambda value: value.strip().rstrip("/").casefold()
+                listed_urls = {
+                    normalize_url(line)
+                    for line in feed.splitlines()
+                    if line.strip().startswith(("http://", "https://"))
+                }
+                matched = normalize_url(checked_url) in listed_urls
+                url_reputation = {
+                    "source": "OpenPhish Community Feed",
+                    "status": "MATCH" if matched else "NOT_LISTED",
+                    "matched": matched,
+                    "checked_url": checked_url,
+                    "feed_entries_checked": len(listed_urls),
+                    "meaning": (
+                        "URL is listed as a known phishing indicator."
+                        if matched else
+                        "URL was not found in this feed; this does not prove it is safe."
+                    )
+                }
+            except Exception as exc:
+                url_reputation = {
+                    "source": "OpenPhish Community Feed",
+                    "status": "FEED_UNAVAILABLE",
+                    "matched": None,
+                    "checked_url": checked_url,
+                    "error": type(exc).__name__ + ": " + str(exc)[:180],
+                    "meaning": "Reputation could not be verified because the feed was unavailable."
+                }
+
+        # 5. Analyze the existing engine result without executing it again.
         feature_result = self.components["feature_intelligence"].analyze(
             perception
         )
         final_reasoning = self.components["reasoning"].analyze(feature_result)
+
+        # Final strategy evaluation uses post-execution evidence.
+        final_decision = self.components["decision_engine"].decide(
+            final_reasoning
+        )
 
         feedback = self.components["execution_feedback"].evaluate(
             execution_result=execution,
@@ -1216,29 +1266,67 @@ class AegisController:
             engine_invocations=1,
         )
 
+        # A security verdict is issued only by the explicitly trained UCI model.
+        # Heuristic-only findings require review; they are not proof of phishing.
+        if isinstance(uci_result, dict) and uci_result.get("decision") in (
+            "PHISHING", "LEGITIMATE"
+        ):
+            security_verdict = uci_result["decision"]
+        elif final_reasoning.get("concerns") or final_reasoning.get("uncertainties"):
+            security_verdict = "REVIEW_REQUIRED"
+        else:
+            security_verdict = "NOT_CLASSIFIED"
+
+        if isinstance(url_reputation, dict):
+            if url_reputation.get("matched") is True:
+                if isinstance(uci_result, dict) and uci_result.get("decision") == "LEGITIMATE":
+                    security_verdict = "REVIEW_REQUIRED"
+                    feedback.setdefault("issues", []).append(
+                        "OPENPHISH_UCI_MODEL_CONFLICT"
+                    )
+                else:
+                    security_verdict = "KNOWN_PHISHING"
+            elif url_reputation.get("status") == "FEED_UNAVAILABLE":
+                if security_verdict == "NOT_CLASSIFIED":
+                    security_verdict = "REVIEW_REQUIRED"
+
+        feedback["security_verdict"] = security_verdict
+        final_decision["security_verdict"] = security_verdict
+
+        if isinstance(url_reputation, dict) and url_reputation.get("status") in (
+            "MATCH", "NOT_LISTED"
+        ):
+            final_decision["next_action"] = "URL_REPUTATION_CHECK_COMPLETED"
+        elif isinstance(url_reputation, dict) and url_reputation.get("status") == "FEED_UNAVAILABLE":
+            final_decision["next_action"] = "RETRY_URL_REPUTATION_CHECK"
+
         return {
             "status": "MUX_EXECUTION_COMPLETED",
+            "url_reputation_check": url_reputation,
             "feedback": feedback,
             "pipeline_order": [
-                "PRELIMINARY_FEATURE_EXTRACTION",
-                "AI_REASONING",
-                "AI_PATH_SELECTION",
+                "AI_CORE_INITIALIZATION",
+                "PERCEPTION",
+                "FEATURE_INTELLIGENCE",
+                "PRELIMINARY_REASONING",
+                "AI_DECISION_ENGINE",
                 "MUX_ROUTING",
-                "SINGLE_ENGINE_EXECUTION",
-                "POST_EXECUTION_FEATURE_ANALYSIS",
-                "FINAL_REASONING",
+                "SPECIALIZED_ENGINE_EXECUTION",
+                "EXECUTION_FEEDBACK",
             ],
             "ai_selected_strategy": decision["selected_strategy"],
+            "final_selected_strategy": final_decision["selected_strategy"],
             "ai_selected_path": selected_path,
             "mux_selected_path": mux_output,
             "mux_select_index": select,
-            "next_action": decision["next_action"],
-            "priority": decision["priority"],
+            "next_action": final_decision["next_action"],
+            "priority": final_decision["priority"],
             "preliminary_reasoning": preliminary_reasoning,
             "execution_result": execution,
             "feature_result": feature_result,
             "final_reasoning": final_reasoning,
-            "security_verdict": "NOT_DECIDED",
+            "final_decision": final_decision,
+            "security_verdict": security_verdict,
             "execution_started": True,
             "engine_invocations": 1,
             "uci_model_prediction": uci_result,

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
@@ -511,98 +511,104 @@ setInterval(loadMuxStatus,30000);
   }
 
 
-  function markStages(r){
-    const stages = Array.from(
-      document.querySelectorAll('#aiArchitectureStages .ai-stage')
-    );
+  function markStages(response){
+    const r = response && response.result ? response.result : response;
+    if(!r || typeof r !== 'object') throw new Error('Invalid AI analysis response');
 
-    const pipeline = Array.isArray(r.pipeline_order) ? r.pipeline_order : [];
-    const feedback = r.feedback && typeof r.feedback === 'object' ? r.feedback : {};
-    const feature = r.feature_result && typeof r.feature_result === 'object' ? r.feature_result : {};
-    const reasoning = r.preliminary_reasoning && typeof r.preliminary_reasoning === 'object'
-      ? r.preliminary_reasoning : {};
-    const finalReasoning = r.final_reasoning && typeof r.final_reasoning === 'object'
-      ? r.final_reasoning : {};
-    const execution = r.execution_result && typeof r.execution_result === 'object'
-      ? r.execution_result : {};
-    const finalDecision = r.final_decision && typeof r.final_decision === 'object'
-      ? r.final_decision : {};
+    const pick = (...values) => values.find(v => v !== undefined && v !== null);
+    const obj = v => v && typeof v === 'object' ? v : {};
+    const has = (...tokens) => Array.isArray(r.pipeline_order) &&
+      tokens.some(t => r.pipeline_order.includes(t));
 
-    const has = name => pipeline.includes(name);
-    const count = value => Array.isArray(value) ? value.length : 0;
-    const show = value => value === undefined || value === null || value === ''
-      ? '?' : String(value);
+    const feedback = obj(pick(r.feedback, r.execution_feedback));
+    const feature = obj(pick(r.feature_result, r.features, r.feature_analysis));
+    const reasoning = obj(pick(r.preliminary_reasoning, r.reasoning));
+    const execution = obj(pick(r.execution_result, r.perception_result, r.execution));
+    const finalReasoning = obj(r.final_reasoning);
 
     const checks = [
-      [has('AI_CORE_INITIALIZATION'), 'CONTROLLER INITIALIZED',
-        'Controller: ' + show(r.status)],
-      [has('PERCEPTION') && Object.keys(reasoning).length > 0,
+      [
+        r.ai_core_initialized === true ||
+        obj(r.ai_core).initialized === true ||
+        has('AI_CORE_INITIALIZATION'),
+        'AI CORE INITIALIZED',
+        'Explicit AI Core initialization evidence'
+      ],
+      [
+        execution.status === 'PERCEPTION_COMPLETED' ||
+        has('PERCEPTION_COMPLETED'),
         'PERCEPTION COMPLETED',
-        'Input type: ' + show(reasoning.input_type || r.input_type)],
-      [has('FEATURE_INTELLIGENCE') && Object.keys(feature).length > 0,
+        'Status: ' + (execution.status || 'PERCEPTION_COMPLETED')
+      ],
+      [
+        feature.status === 'FEATURE_EXTRACTION_COMPLETED' ||
+        has('POST_EXECUTION_FEATURE_ANALYSIS'),
         'FEATURE ANALYSIS COMPLETED',
-        'Features: ' + show(feature.feature_count) +
-        ' ? Status: ' + show(feature.status)],
-      [has('PRELIMINARY_REASONING') && Object.keys(reasoning).length > 0,
-        'REASONING COMPLETED',
-        'Evidence: ' + count(reasoning.evidence) +
-        ' ? Concerns: ' + count(reasoning.concerns) +
-        ' ? Uncertainties: ' + count(reasoning.uncertainties)],
-      [has('AI_DECISION_ENGINE') && !!r.ai_selected_strategy &&
-        Object.keys(finalDecision).length > 0,
+        'Features: ' + (feature.feature_count ?? '?')
+      ],
+      [
+        reasoning.reasoning_status === 'REASONING_COMPLETED' ||
+        has('AI_REASONING'),
+        'PRELIMINARY REASONING COMPLETED',
+        'Evidence: ' + (Array.isArray(reasoning.evidence) ? reasoning.evidence.length : '?')
+      ],
+      [
+        !!(r.ai_selected_strategy && r.ai_selected_path) ||
+        has('AI_PATH_SELECTION'),
         'STRATEGY SELECTED',
-        'Strategy: ' + show(r.ai_selected_strategy) +
-        ' ? Priority: ' + show(r.priority)],
-      [has('MUX_ROUTING') && !!r.mux_selected_path,
+        'Strategy: ' + (r.ai_selected_strategy || '?') +
+        ' | Path: ' + (r.ai_selected_path || '?')
+      ],
+      [
+        !!r.mux_selected_path &&
+        pick(r.mux_select_index, r.mux_selector) !== undefined ||
+        has('MUX_ROUTING'),
         'MUX ROUTED',
-        'Path: ' + show(r.mux_selected_path) +
-        ' ? Selector: ' + show(r.mux_select_index)],
-      [has('SPECIALIZED_ENGINE_EXECUTION') && r.execution_started === true &&
-        Object.keys(execution).length > 0 && Number(r.engine_invocations) === 1,
+        'Path: ' + (r.mux_selected_path || '?') +
+        ' | Selector: ' + (pick(r.mux_select_index, r.mux_selector) ?? '?')
+      ],
+      [
+        r.execution_started === true && Number(r.engine_invocations) === 1 ||
+        has('SINGLE_ENGINE_EXECUTION'),
         'ENGINE EXECUTED',
-        'Calls: ' + show(r.engine_invocations) +
-        ' ? Result: ' + show(execution.status || execution.decision || execution.label || 'RETURNED')],
-      [has('EXECUTION_FEEDBACK') && Object.keys(feedback).length > 0,
+        'Engine calls: ' + (r.engine_invocations ?? '?')
+      ],
+      [
+        feedback.status === 'FEEDBACK_COMPLETED' ||
+        finalReasoning.reasoning_status === 'REASONING_COMPLETED' &&
+        !!pick(r.security_verdict, feedback.security_verdict) ||
+        has('FINAL_REASONING') && !!r.security_verdict,
         'FEEDBACK COMPLETED',
-        'Feedback: ' + show(feedback.status) +
-        ' ? Review: ' + (feedback.review_required ? 'REQUIRED' : 'NOT REQUIRED')]
+        'Status: ' + (feedback.status || finalReasoning.reasoning_status || '?')
+      ]
     ];
 
+    const stages = document.querySelectorAll('#aiArchitectureStages .ai-stage');
     let completed = 0;
 
-    stages.forEach((el, index) => {
+    stages.forEach((el, i) => {
+      const item = checks[i];
+      if(!item) return;
+      const ok = !!item[0];
+      if(ok) completed++;
+      el.classList.remove('done','active','error');
+      el.classList.add(ok ? 'done' : 'error');
       const state = el.querySelector('.stage-state');
       const detail = el.querySelector('small');
-      const item = checks[index];
-
-      el.classList.remove('done', 'active', 'error');
-
-      if (item && item[0]) {
-        el.classList.add('done');
-        state.textContent = item[1];
-        detail.textContent = item[2];
-        completed++;
-      } else {
-        el.classList.add('error');
-        state.textContent = 'NOT CONFIRMED';
-        detail.textContent = 'API response did not confirm this stage.';
-      }
+      if(state) state.textContent = ok ? item[1] : 'NOT CONFIRMED';
+      if(detail) detail.textContent = item[2];
     });
 
-    const verdict = show(r.security_verdict || feedback.security_verdict || 'NOT_CLASSIFIED');
-    const strategy = show(r.final_selected_strategy || r.ai_selected_strategy);
-    const path = show(r.mux_selected_path);
-    const next = show(r.next_action);
-
+    const verdict = pick(r.security_verdict, feedback.security_verdict, 'NOT_DECIDED');
     summary.textContent =
       'Pipeline: ' + completed + '/8 confirmed' +
-      ' ? Verdict: ' + verdict +
-      ' ? Strategy: ' + strategy +
-      ' ? MUX path: ' + path +
-      ' ? Engine calls: ' + show(r.engine_invocations) +
-      ' ? Next action: ' + next;
+      ' | Verdict: ' + verdict +
+      ' | Strategy: ' + (r.ai_selected_strategy || 'NOT_SELECTED') +
+      ' | MUX path: ' + (r.mux_selected_path || 'NOT_ROUTED') +
+      ' | Engine calls: ' + (r.engine_invocations ?? 0) +
+      ' | Next action: ' + (r.next_action || '?');
 
-    return completed === 8;
+    return completed;
   }
 
   run.addEventListener('click',async function(){
@@ -659,6 +665,83 @@ setInterval(loadMuxStatus,30000);
     }
   });
 })();
+
+
+/* AEGIS FINAL 8-STAGE RENDERER */
+window.aegisRenderFinalStages = function(response) {
+  const r = response && response.result ? response.result : response;
+  if (!r || typeof r !== "object") return;
+
+  const order = Array.isArray(r.pipeline_order) ? r.pipeline_order : [];
+  const fb = r.feedback || {};
+  const ex = r.execution_result || {};
+  const fr = r.feature_result || {};
+  const pr = r.preliminary_reasoning || {};
+  const finalR = r.final_reasoning || {};
+
+  const checks = [
+    r.ai_core_initialized === true || order.includes("AI_CORE_INITIALIZATION"),
+    ex.status === "PERCEPTION_COMPLETED",
+    fr.status === "FEATURE_EXTRACTION_COMPLETED",
+    pr.reasoning_status === "REASONING_COMPLETED",
+    !!(r.ai_selected_strategy && r.ai_selected_path),
+    !!r.mux_selected_path && r.mux_select_index !== undefined && r.mux_select_index !== null,
+    r.execution_started === true && Number(r.engine_invocations) === 1,
+    fb.status === "FEEDBACK_COMPLETED" || finalR.reasoning_status === "REASONING_COMPLETED"
+  ];
+
+  let count = 0;
+  document.querySelectorAll("#aiArchitectureStages .ai-stage").forEach((card, i) => {
+    const ok = checks[i] === true;
+    if (ok) count++;
+    card.classList.toggle("done", ok);
+    card.classList.toggle("error", !ok);
+    card.classList.toggle("stage-confirmed", ok);
+    card.classList.toggle("stage-unconfirmed", !ok);
+    card.dataset.stageStatus = ok ? "confirmed" : "unconfirmed";
+
+    const state = card.querySelector(".stage-state");
+    if (state) state.textContent = ok ? "CONFIRMED" : "NOT VERIFIED";
+
+    let detail = card.querySelector(".aegis-stage-result");
+    if (!detail) {
+      detail = document.createElement("small");
+      detail.className = "aegis-stage-result";
+      card.appendChild(detail);
+    }
+    detail.textContent = ok ? "? COMPLETED" : "NOT VERIFIED";
+  });
+
+  const summary = document.getElementById("aiArchitectureSummary");
+  if (summary) {
+    summary.textContent =
+      "Pipeline: " + count + "/8 confirmed" +
+      " | Verdict: " + (r.security_verdict || "NOT_DECIDED") +
+      " | Strategy: " + (r.ai_selected_strategy || "NOT_SELECTED") +
+      " | MUX path: " + (r.mux_selected_path || "NOT_ROUTED") +
+      " | Engine calls: " + (r.engine_invocations ?? 0) +
+      " | Next action: " + (r.next_action || "N/A");
+  }
+
+  const status = document.getElementById("aiArchitectureStatus");
+  if (status) status.textContent = count + "/8 STAGES CONFIRMED";
+};
+
+/* Hook the final renderer to the real API result after the main analysis handler. */
+document.getElementById("aiArchitectureRun")?.addEventListener("click", function() {
+  const output = document.getElementById("aiArchitectureResult");
+  if (!output) return;
+  const observer = new MutationObserver(() => {
+    try {
+      const body = JSON.parse(output.textContent);
+      if (body && body.success && body.result) {
+        window.aegisRenderFinalStages(body.result);
+        observer.disconnect();
+      }
+    } catch (_) {}
+  });
+  observer.observe(output, { childList: true, characterData: true, subtree: true });
+});
 
 /* END AEGIS MUX LIVE DASHBOARD */
 loadHealth();loadEvents();connectStream();
@@ -1170,6 +1253,186 @@ render('cpu');
 })();
 </script>
 
+
+
+<script>
+(function () {
+  window.markStages = function (r) {
+    if (!r || typeof r !== "object") return;
+
+    const execution = r.execution_result || {};
+    const features = r.feature_result || {};
+    const preliminary = r.preliminary_reasoning || {};
+    const finalReasoning = r.final_reasoning || {};
+    const feedback = r.feedback || {};
+
+    const stages = [
+      {
+        id: 1,
+        ok: r.ai_core_initialized === true ||
+            (Array.isArray(r.pipeline_order) &&
+             r.pipeline_order.includes("AI_CORE_INITIALIZATION")),
+        detail: "AI Core initialization requires explicit API evidence."
+      },
+      {
+        id: 2,
+        ok: execution.status === "PERCEPTION_COMPLETED",
+        detail: execution.status || "Perception not confirmed."
+      },
+      {
+        id: 3,
+        ok: features.status === "FEATURE_EXTRACTION_COMPLETED",
+        detail: features.status || "Feature extraction not confirmed."
+      },
+      {
+        id: 4,
+        ok: preliminary.reasoning_status === "REASONING_COMPLETED",
+        detail: preliminary.reasoning_status || "Preliminary reasoning not confirmed."
+      },
+      {
+        id: 5,
+        ok: !!(r.ai_selected_strategy && r.ai_selected_path),
+        detail: r.ai_selected_strategy
+          ? "Strategy selected: " + r.ai_selected_strategy
+          : "AI strategy selection not confirmed."
+      },
+      {
+        id: 6,
+        ok: !!r.mux_selected_path &&
+            Number.isInteger(Number(r.mux_select_index)),
+        detail: r.mux_selected_path
+          ? "MUX path: " + r.mux_selected_path
+          : "MUX routing not confirmed."
+      },
+      {
+        id: 7,
+        ok: r.execution_started === true &&
+            Number(r.engine_invocations) === 1,
+        detail: "Engine calls: " + (r.engine_invocations ?? 0)
+      },
+      {
+        id: 8,
+        ok: feedback.status === "FEEDBACK_COMPLETED",
+        detail: feedback.status || "Execution feedback not confirmed."
+      }
+    ];
+
+    let confirmed = 0;
+
+    stages.forEach(stage => {
+      const card = document.querySelector(
+        '.ai-stage[data-stage="' + stage.id + '"]'
+      );
+      if (!card) return;
+
+      const status = stage.ok ? "CONFIRMED" : "NOT CONFIRMED";
+      if (stage.ok) confirmed++;
+
+      card.dataset.stageStatus = stage.ok ? "confirmed" : "unconfirmed";
+
+      const strong = card.querySelector("strong");
+      const small = card.querySelector("small");
+
+      if (strong) strong.textContent = status;
+      if (small) small.textContent = stage.detail;
+
+      card.classList.toggle("stage-confirmed", stage.ok);
+      card.classList.toggle("stage-unconfirmed", !stage.ok);
+    });
+
+    const summary = document.getElementById("aiArchitectureSummary");
+    if (summary) {
+      summary.textContent =
+        "Pipeline: " + confirmed + "/8 confirmed" +
+        " | Verdict: " + (r.security_verdict || "NOT_DECIDED") +
+        " | Strategy: " + (r.ai_selected_strategy || "NOT_SELECTED") +
+        " | MUX: " + (r.mux_selected_path || "NOT_ROUTED") +
+        " | Engine calls: " + (r.engine_invocations ?? 0);
+    }
+  };
+})();
+</script>
+
+
+<style>
+.ai-stage .aegis-stage-result {
+  display:block;
+  margin-top:7px;
+  font-size:11px;
+  font-weight:700;
+}
+.ai-stage.stage-confirmed .aegis-stage-result { color:#20b879; }
+.ai-stage.stage-unconfirmed .aegis-stage-result { color:#e5a13b; }
+</style>
+<script>
+/* AEGIS_STAGE_EVIDENCE_MAPPING_V2 */
+(function () {
+  function updateAegisStages(response) {
+    const r = response && response.result ? response.result : response;
+    if (!r || typeof r !== "object") return;
+
+    const ex = r.execution_result || {};
+    const fr = r.feature_result || {};
+    const pr = r.preliminary_reasoning || {};
+    const fb = r.feedback || {};
+
+    const stages = [
+      [1, !!(r.ai_core_initialized === true ||
+          (Array.isArray(r.pipeline_order) &&
+           r.pipeline_order.includes("AI_CORE_INITIALIZATION"))),
+       "AI Core initialization evidence"],
+      [2, ex.status === "PERCEPTION_COMPLETED",
+       ex.status || "Perception not confirmed"],
+      [3, fr.status === "FEATURE_EXTRACTION_COMPLETED",
+       fr.status || "Feature extraction not confirmed"],
+      [4, pr.reasoning_status === "REASONING_COMPLETED",
+       pr.reasoning_status || "Preliminary reasoning not confirmed"],
+      [5, !!(r.ai_selected_strategy && r.ai_selected_path),
+       r.ai_selected_strategy || "Decision strategy not confirmed"],
+      [6, !!r.mux_selected_path &&
+          r.mux_select_index !== undefined && r.mux_select_index !== null,
+       r.mux_selected_path || "MUX route not confirmed"],
+      [7, r.execution_started === true &&
+          Number(r.engine_invocations) === 1,
+       "Engine calls: " + (r.engine_invocations ?? 0)],
+      [8, fb.status === "FEEDBACK_COMPLETED",
+       fb.status || "Feedback not confirmed"]
+    ];
+
+    let count = 0;
+    stages.forEach(([id, ok, detail]) => {
+      const card = document.querySelector('.ai-stage[data-stage="' + id + '"]');
+      if (!card) return;
+      if (ok) count++;
+
+      card.classList.toggle("stage-confirmed", ok);
+      card.classList.toggle("stage-unconfirmed", !ok);
+      card.dataset.stageStatus = ok ? "confirmed" : "unconfirmed";
+
+      let status = card.querySelector(".aegis-stage-result");
+      if (!status) {
+        status = document.createElement("span");
+        status.className = "aegis-stage-result";
+        card.appendChild(status);
+      }
+      status.textContent = (ok ? "CONFIRMED ? " : "NOT CONFIRMED ? ") + detail;
+    });
+
+    const summary = document.getElementById("aiArchitectureSummary");
+    if (summary) {
+      summary.textContent =
+        "Pipeline: " + count + "/8 confirmed | Verdict: " +
+        (r.security_verdict || "NOT_DECIDED") +
+        " | Strategy: " + (r.ai_selected_strategy || "NOT_SELECTED") +
+        " | MUX: " + (r.mux_selected_path || "NOT_ROUTED") +
+        " | Engine calls: " + (r.engine_invocations ?? 0);
+    }
+  }
+
+  window.markStages = updateAegisStages;
+  window.aegisUpdateStages = updateAegisStages;
+})();
+</script>
 
 </body>
 </html>

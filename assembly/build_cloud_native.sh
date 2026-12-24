@@ -52,6 +52,37 @@ nasm -f elf64 "$ULINUX/mux.asm" -o /tmp/aegis_mux.o
 ld -shared -z noexecstack /tmp/aegis_mux.o \
     -o "$NATIVE/libaegis_mux_linux.so"
 
+
+# Threat engine: original NASM routines retain Windows ABI internally.
+# SysV entry points are exported by linux_abi_bridge.asm.
+THREAT="$ROOT/assembly/threat_engine_integration"
+THREAT_OBJ=/tmp/aegis_threat_objects
+mkdir -p "$THREAT_OBJ"
+
+for src in \
+    threat_model.asm \
+    threat_training_data.asm \
+    probability_ratio.asm \
+    fixed_log2.asm \
+    exp2_negative.asm \
+    probability_from_delta.asm \
+    naive_bayes_log.asm \
+    threat_classifier.asm \
+    threat_probability_api.asm \
+    probability_policy.asm; do
+    nasm -f elf64 "$THREAT/$src" -o "$THREAT_OBJ/${src%.asm}.o"
+done
+
+nasm -f elf64 "$THREAT/linux_abi_bridge.asm" \
+    -o "$THREAT_OBJ/linux_abi_bridge.o"
+
+ld -shared -Bsymbolic -z noexecstack \
+    -o "$NATIVE/libaegis_threat_linux.so" \
+    "$THREAT_OBJ/"*.o
+
+readelf -h "$NATIVE/libaegis_threat_linux.so" | grep -q ELF64
+echo "[PASS] ELF64 libaegis_threat_linux.so"
+
 for lib in \
     "$NATIVE/libaegis_logic_linux.so" \
     "$NATIVE/libaegis_databus_linux.so" \
@@ -59,7 +90,8 @@ for lib in \
     "$NATIVE/libaegis_metrics_linux.so" \
     "$NATIVE/libaegis_optimization_linux.so" \
     "$NATIVE/libaegis_uci_linux.so" \
-    "$NATIVE/libaegis_mux_linux.so"; do
+    "$NATIVE/libaegis_mux_linux.so" \
+    "$NATIVE/libaegis_threat_linux.so"; do
     readelf -h "$lib" | grep -q "ELF64"
     echo "[PASS] ELF64 $(basename "$lib")"
 done

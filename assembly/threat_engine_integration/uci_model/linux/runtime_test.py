@@ -18,9 +18,9 @@ lib.aegis_uci_train.restype = ctypes.c_int
 lib.aegis_uci_predict.argtypes = [U8P]
 lib.aegis_uci_predict.restype = ctypes.c_int
 
-training_count = ctypes.c_uint64.in_dll(lib, "aegis_uci_training_count")
-phishing_count = ctypes.c_uint64.in_dll(lib, "aegis_uci_phishing_count")
-legitimate_count = ctypes.c_uint64.in_dll(lib, "aegis_uci_legitimate_count")
+lib.aegis_uci_get_counts.argtypes = [ctypes.POINTER(ctypes.c_uint64)]
+lib.aegis_uci_get_counts.restype = ctypes.c_int
+counts = (ctypes.c_uint64 * 3)()
 
 blob = data_file.read_bytes()
 assert len(blob) % 31 == 0, f"Invalid binary size: {len(blob)}"
@@ -37,12 +37,13 @@ for i in range(records):
     result = lib.aegis_uci_train(features, label, 0)
     assert result == 0, f"Train failed at record {i}: code={result}"
 
-assert training_count.value == 7739
-assert phishing_count.value + legitimate_count.value == 7739
+assert lib.aegis_uci_get_counts(counts) == 0
+assert counts[0] == 7739
+assert counts[1] + counts[2] == 7739
 
-print("[PASS] TRAINING:", training_count.value)
-print("[INFO] PHISHING:", phishing_count.value)
-print("[INFO] LEGITIMATE:", legitimate_count.value)
+print("[PASS] TRAINING:", counts[0])
+print("[INFO] PHISHING:", counts[1])
+print("[INFO] LEGITIMATE:", counts[2])
 
 tested = 0
 for i in range(10):
@@ -54,3 +55,4 @@ for i in range(10):
 
 print("[PASS] PREDICTION TESTS:", tested)
 print("[PASS] LINUX NASM RUNTIME")
+

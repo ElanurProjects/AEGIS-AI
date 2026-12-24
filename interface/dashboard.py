@@ -28,6 +28,8 @@ from PySide6.QtCore import Qt, QTimer, QObject, Signal
 from PySide6.QtGui import QColor
 
 from core.aegis_controller import controller
+from core.desktop_module_registry import DesktopModuleRegistry
+from interface.desktop_status_panel import DesktopStatusPanel
 from core.visual_controller import AegisVisualController
 from core.network_capture import AegisNetworkCapture
 from core.lab_scenarios import AegisLabScenarios
@@ -561,6 +563,8 @@ class DashboardWindow(QMainWindow):
         self.current_risk = 0
         self.assembly_executions = 0
 
+        self.desktop_module_registry = DesktopModuleRegistry()
+        self.desktop_status_window = None
         self.build_ui()
         self.initialize_capture()
 
@@ -954,6 +958,7 @@ class DashboardWindow(QMainWindow):
             ("BENCHMARK", self.open_benchmark),
             ("SYSTEM SELF-TEST", self.open_system_self_test),
             ("DIGITAL LOGIC WINDOW", self.open_digital_logic),
+            ("DESKTOP MODULE STATUS", self.open_desktop_status),
         ]
 
         for index, (label, callback) in enumerate(tools):
@@ -1874,6 +1879,17 @@ class DashboardWindow(QMainWindow):
     # =========================================================
     # DIGITAL LOGIC LAB
     # =========================================================
+
+    def open_desktop_status(self):
+        if self.desktop_status_window is None:
+            self.desktop_status_window = DesktopStatusPanel(
+                registry=self.desktop_module_registry
+            )
+
+        self.desktop_status_window.refresh()
+        self.desktop_status_window.show()
+        self.desktop_status_window.raise_()
+        self.desktop_status_window.activateWindow()
 
     def open_digital_logic(self):
 

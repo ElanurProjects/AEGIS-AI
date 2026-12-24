@@ -392,32 +392,33 @@ analyze_visual:
 ; 0 AND, 1 OR, 2 XOR, 3 NOT A
 ; Matches the recovered 32-bit operation behavior.
 logical_alu:
-    mov eax, ecx
-    cmp r8d, 0
+    mov rax, rcx
+    cmp r8, 0
     je .alu_and
-    cmp r8d, 1
+    cmp r8, 1
     je .alu_or
-    cmp r8d, 2
+    cmp r8, 2
     je .alu_xor
-    cmp r8d, 3
+    cmp r8, 3
     je .alu_not
     xor eax, eax
     ret
+
 .alu_and:
-    and eax, edx
+    and rax, rdx
     ret
+
 .alu_or:
-    or eax, edx
+    or rax, rdx
     ret
+
 .alu_xor:
-    xor eax, edx
+    xor rax, rdx
     ret
+
 .alu_not:
-    not eax
+    not rax
     ret
-
-
-
 ; AEGIS SECURITY INTELLIGENCE RISK ENGINE
 ; RCX=protocol, RDX=sensitive_port, R8=large_packet
 ; R9=port_scan, [RSP+40]=high_traffic
@@ -1830,4 +1831,57 @@ aegis_udp_length_valid:
     mov eax, 1
     ret
 .udp_invalid:
+    ret
+; ============================================================
+; AEGIS HALF ADDER
+; RCX = A (0/1), RDX = B (0/1)
+; EAX bit 0 = SUM, bit 1 = CARRY
+; ============================================================
+
+global aegis_half_adder
+global aegis_full_adder
+
+aegis_half_adder:
+    cmp rcx, 1
+    ja .half_invalid
+    cmp rdx, 1
+    ja .half_invalid
+
+    mov eax, ecx
+    xor eax, edx
+    mov r10d, ecx
+    and r10d, edx
+    shl r10d, 1
+    or eax, r10d
+    ret
+
+.half_invalid:
+    mov eax, 0FFFFFFFFh
+    ret
+; ============================================================
+; AEGIS FULL ADDER
+; RCX = A, RDX = B, R8 = CARRY-IN (0/1)
+; EAX bit 0 = SUM, bit 1 = CARRY-OUT
+; ============================================================
+
+aegis_full_adder:
+    cmp rcx, 1
+    ja .full_invalid
+    cmp rdx, 1
+    ja .full_invalid
+    cmp r8, 1
+    ja .full_invalid
+
+    add ecx, edx
+    add ecx, r8d
+    mov eax, ecx
+    and eax, 1
+    shr ecx, 1
+    and ecx, 1
+    shl ecx, 1
+    or eax, ecx
+    ret
+
+.full_invalid:
+    mov eax, 0FFFFFFFFh
     ret
