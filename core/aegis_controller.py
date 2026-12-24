@@ -1029,6 +1029,15 @@ class AegisController:
         if data is None or data == "":
             raise ValueError("Input cannot be empty.")
 
+        # Optional explicit UCI vector: never fabricate training features from URL heuristics.
+        uci_features = data.get("uci_features") if kind == "url" and isinstance(data, dict) else None
+        if uci_features is not None:
+            data = data.get("url", "")
+            if not isinstance(data, str) or not data:
+                raise ValueError("URL is required with uci_features.")
+            if not isinstance(uci_features, (list, tuple)) or len(uci_features) != 30:
+                raise ValueError("Exactly 30 UCI features are required.")
+
         # 1. Preliminary feature extraction: NO security engine is called here.
         groups = {}
 
@@ -1181,6 +1190,17 @@ class AegisController:
                 "engine_result": {},
             }
 
+        # Optional trained NASM UCI execution, only for an explicit real feature vector.
+        uci_result = None
+        if kind == "url" and uci_features is not None:
+            uci_result = self.components["uci_phishing"].predict(uci_features)
+            execution = {
+                "url_analysis": execution,
+                "uci_model_prediction": uci_result,
+                "uci_feature_source": "EXPLICIT_30_FEATURE_VECTOR",
+            }
+            perception["uci_model_prediction"] = uci_result
+
         # 5. Analyze the already-produced engine result; do not invoke it again.
         feature_result = self.components["feature_intelligence"].analyze(
             perception
@@ -1221,6 +1241,7 @@ class AegisController:
             "security_verdict": "NOT_DECIDED",
             "execution_started": True,
             "engine_invocations": 1,
+            "uci_model_prediction": uci_result,
         }
 
     def ai_decide_input(self, input_type, data, language="eng+tur"):

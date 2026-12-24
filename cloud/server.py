@@ -207,8 +207,25 @@ async def ai_analyze(payload: AIAnalysisRequest):
             "Desteklenen tipler: url, text, network_packet"
         )
 
-    if kind in ("url", "text") and not isinstance(payload.data, str):
-        raise HTTPException(400, "Bu analiz tipi metin veri gerektirir.")
+    if kind == "url":
+        if isinstance(payload.data, dict):
+            url_value = payload.data.get("url")
+            uci_features = payload.data.get("uci_features")
+
+            if not isinstance(url_value, str) or not url_value.strip():
+                raise HTTPException(400, "UCI analizi i?in ge?erli url alan? gereklidir.")
+
+            if not isinstance(uci_features, list) or len(uci_features) != 30:
+                raise HTTPException(400, "UCI analizi i?in tam 30 ?zellik gereklidir.")
+
+            if any(type(value) is not int or value not in (0, 1, 2) for value in uci_features):
+                raise HTTPException(400, "UCI ?zellikleri yaln?zca 0, 1 veya 2 olabilir.")
+
+        elif not isinstance(payload.data, str):
+            raise HTTPException(400, "URL verisi metin veya UCI ?zelliklerini i?eren JSON olmal?d?r.")
+
+    elif kind == "text" and not isinstance(payload.data, str):
+        raise HTTPException(400, "Metin analizi metin veri gerektirir.")
 
     if kind == "network_packet" and not isinstance(payload.data, dict):
         raise HTTPException(400, "network_packet i?in JSON nesnesi gereklidir.")
