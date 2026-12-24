@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
@@ -86,6 +86,30 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .mux-run:disabled{opacity:.55;cursor:wait}
 #muxDemoResult{white-space:pre-wrap;overflow-wrap:anywhere;background:#081522;border:1px solid var(--line);border-radius:8px;padding:13px;margin-top:12px;color:#a9e8d4;font:11px Consolas,monospace;max-height:230px;overflow:auto}
 @media(max-width:760px){.mux-grid{grid-template-columns:1fr}.mux-live-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* AEGIS AI ARCHITECTURE */
+.ai-architecture{margin:0 0 15px;padding:20px;background:var(--card,#102238);border:1px solid var(--line,#24415e);border-radius:12px}
+.ai-architecture-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.ai-architecture-head h3{margin:0;font-size:15px;letter-spacing:.5px}
+.ai-architecture-form{display:grid;grid-template-columns:190px 1fr auto;gap:10px;margin:14px 0}
+.ai-architecture-form select,.ai-architecture-form input,.ai-architecture-form textarea{width:100%;box-sizing:border-box;padding:11px;background:#081522;color:#e7f0fb;border:1px solid #31516e;border-radius:7px}
+.ai-architecture-form textarea{grid-column:1/-1;min-height:90px;resize:vertical;font-family:Consolas,monospace}
+.ai-stage-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.ai-stage{padding:12px;background:#091827;border:1px solid #1c3550;border-radius:8px;min-width:0}
+.ai-stage b{display:block;font-size:12px;margin-bottom:6px}
+.ai-stage small{display:block;color:var(--muted,#91a8bd);font-size:10px;line-height:1.4}
+.ai-stage .stage-state{display:block;margin-top:9px;color:#91a8bd;font-size:10px;font-weight:700}
+.ai-stage.done{border-color:#278b70}
+.ai-stage.done .stage-state{color:#54d6a5}
+.ai-stage.active{border-color:#35c7e8}
+.ai-stage.active .stage-state{color:#35c7e8}
+.ai-stage.error{border-color:#d66b58}
+.ai-stage.error .stage-state{color:#ff987e}
+.ai-architecture-run{background:#12445b;color:white;border:1px solid var(--cyan,#35c7e8);border-radius:7px;padding:11px 16px;cursor:pointer;font-weight:600}
+.ai-architecture-run:disabled{opacity:.55;cursor:wait}
+#aiArchitectureResult{white-space:pre-wrap;overflow-wrap:anywhere;background:#081522;border:1px solid var(--line,#24415e);border-radius:8px;padding:13px;margin-top:12px;color:#a9e8d4;font:11px Consolas,monospace;max-height:330px;overflow:auto}
+@media(max-width:760px){.ai-architecture-form{grid-template-columns:1fr}.ai-architecture-form textarea{grid-column:auto}.ai-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -181,7 +205,42 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
   <pre id="muxDemoResult">MUX status will be loaded from /api/uci-phishing/status.</pre>
 </section>
 <!-- AEGIS_MUX_DASHBOARD_END -->
-  <section class="grid content-grid">
+  
+<section class="ai-architecture" id="aegisAiArchitecture">
+  <div class="ai-architecture-head">
+    <div>
+      <h3>AEGIS AI ? 8-STAGE INTELLIGENCE ARCHITECTURE</h3>
+      <div class="metric-note">Real controller pipeline ? Single selected engine execution</div>
+    </div>
+    <span id="aiArchitectureStatus">READY ? API CONNECTED</span>
+  </div>
+
+  <div class="ai-architecture-form">
+    <select id="aiArchitectureType" aria-label="Analysis input type">
+      <option value="url">URL ANALYSIS</option>
+      <option value="text">TEXT ANALYSIS</option>
+      <option value="network_packet">NETWORK PACKET</option>
+    </select>
+    <input id="aiArchitectureUrl" type="text" placeholder="https://example.com" aria-label="URL input">
+    <button class="ai-architecture-run" id="aiArchitectureRun" type="button">RUN AI ANALYSIS</button>
+    <textarea id="aiArchitectureData" placeholder="Text input or network packet JSON, e.g. {&quot;packet_size&quot;:1200,&quot;packet_rate&quot;:80,&quot;failed_connections&quot;:3,&quot;unusual_port&quot;:1}" aria-label="Analysis data" style="display:none"></textarea>
+  </div>
+
+  <div class="ai-stage-grid" id="aiArchitectureStages">
+    <div class="ai-stage" data-stage="1"><b>01 ? AI CORE</b><small>Controller orchestration and AI component coordination</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="2"><b>02 ? PERCEPTION</b><small>Input understanding and preliminary feature extraction</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="3"><b>03 ? REASONING</b><small>Pre-execution AI reasoning</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="4"><b>04 ? DECISION ENGINE</b><small>Analysis strategy and priority selection</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="5"><b>05 ? MUX PATH SELECTOR</b><small>Selects one path; MUX is not an AI model</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="6"><b>06 ? SPECIALIZED EXECUTION</b><small>One selected analysis engine is invoked</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="7"><b>07 ? FEATURE INTELLIGENCE</b><small>Post-execution feature analysis</small><span class="stage-state">READY</span></div>
+    <div class="ai-stage" data-stage="8"><b>08 ? FEEDBACK & REVIEW</b><small>Final reasoning and execution feedback</small><span class="stage-state">READY</span></div>
+  </div>
+  <div class="metric-note" id="aiArchitectureSummary" style="margin-top:13px">Enter URL, text, or a network packet and run the real AI controller.</div>
+  <pre id="aiArchitectureResult">Waiting for /api/ai/analyze</pre>
+</section>
+
+<section class="grid content-grid">
     <div class="card" id="events">
       <div class="card-head"><h3>LIVE SECURITY EVENT STREAM</h3><span id="streamState">WAITING FOR EVENTS</span></div>
       <div class="event-list" id="eventList"><div class="empty">Henüz olay alınmadı. AEGIS yerel uygulamasında bir analiz çalıştırıldığında olaylar burada görünecek.</div></div>
@@ -418,6 +477,122 @@ async function runMuxDemo(){
 $('muxRunDemo').addEventListener('click',runMuxDemo);
 loadMuxStatus();
 setInterval(loadMuxStatus,30000);
+
+/* AEGIS 8-STAGE AI ARCHITECTURE */
+(function(){
+  const $ai = id => document.getElementById(id);
+  const type = $ai('aiArchitectureType');
+  const url = $ai('aiArchitectureUrl');
+  const data = $ai('aiArchitectureData');
+  const run = $ai('aiArchitectureRun');
+  const result = $ai('aiArchitectureResult');
+  const status = $ai('aiArchitectureStatus');
+  const summary = $ai('aiArchitectureSummary');
+
+  if(!type || !run) return;
+
+  function syncInput(){
+    const isUrl = type.value === 'url';
+    url.style.display = isUrl ? 'block' : 'none';
+    data.style.display = isUrl ? 'none' : 'block';
+    data.placeholder = type.value === 'network_packet'
+      ? 'JSON packet: {"packet_size":1200,"packet_rate":80,"failed_connections":3,"unusual_port":1}'
+      : 'Enter text to analyze...';
+  }
+  type.addEventListener('change',syncInput);
+  syncInput();
+
+  function resetStages(){
+    document.querySelectorAll('#aiArchitectureStages .ai-stage').forEach(el=>{
+      el.classList.remove('done','active','error');
+      el.querySelector('.stage-state').textContent='WAITING';
+    });
+  }
+
+  function markStages(r){
+    const stages = document.querySelectorAll('#aiArchitectureStages .ai-stage');
+    stages.forEach((el,index)=>{
+      el.classList.remove('active','error');
+      el.classList.add('done');
+      el.querySelector('.stage-state').textContent='COMPLETED';
+    });
+
+    const path = r.mux_selected_path || r.ai_selected_path || '?';
+    const feedback = r.feedback || {};
+    const engineCount = r.engine_invocations ?? feedback.engine_invocations ?? '?';
+
+    stages[0].querySelector('.stage-state').textContent='CONTROLLER EXECUTED';
+    stages[1].querySelector('.stage-state').textContent='INPUT FEATURES EXTRACTED';
+    stages[2].querySelector('.stage-state').textContent='REASONING RETURNED';
+    stages[3].querySelector('.stage-state').textContent='STRATEGY: '+(r.ai_selected_strategy || 'SELECTED');
+    stages[4].querySelector('.stage-state').textContent='PATH: '+path;
+    stages[5].querySelector('.stage-state').textContent='ENGINE CALLS: '+engineCount;
+    stages[6].querySelector('.stage-state').textContent='FEATURE ANALYSIS RETURNED';
+    stages[7].querySelector('.stage-state').textContent='FEEDBACK: '+(feedback.status || r.status || 'RETURNED');
+
+    summary.textContent =
+      'Selected path: '+path+
+      ' ? Strategy: '+(r.ai_selected_strategy || '?')+
+      ' ? Priority: '+(r.priority ?? '?')+
+      ' ? Engine invocations: '+engineCount+
+      ' ? Next action: '+(r.next_action || '?');
+  }
+
+  run.addEventListener('click',async function(){
+    resetStages();
+    run.disabled=true;
+    status.textContent='ANALYSIS RUNNING';
+    summary.textContent='Request sent to the AEGIS AI controller...';
+    result.textContent='Waiting for API response...';
+
+    const selectedType = type.value;
+    let payloadData;
+
+    try{
+      if(selectedType === 'url'){
+        payloadData = url.value.trim();
+        if(!payloadData) throw new Error('Enter a URL first.');
+      }else if(selectedType === 'text'){
+        payloadData = data.value;
+        if(!payloadData.trim()) throw new Error('Enter text first.');
+      }else{
+        payloadData = JSON.parse(data.value);
+        if(!payloadData || Array.isArray(payloadData) || typeof payloadData !== 'object')
+          throw new Error('Network packet input must be a JSON object.');
+      }
+
+      const response = await fetch('/api/ai/analyze',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          input_type:selectedType,
+          data:payloadData
+        })
+      });
+
+      const body = await response.json();
+      if(!response.ok) throw new Error(body.detail || body.message || ('HTTP '+response.status));
+      if(!body.success || !body.result) throw new Error('API did not return a successful AI analysis.');
+
+      const r = body.result;
+      markStages(r);
+      status.textContent='ANALYSIS COMPLETED';
+      result.textContent=JSON.stringify(body,null,2);
+    }catch(error){
+      status.textContent='ANALYSIS FAILED';
+      summary.textContent=error.message;
+      result.textContent='ERROR: '+error.message;
+      const firstWaiting = document.querySelector('#aiArchitectureStages .ai-stage:not(.done)');
+      if(firstWaiting){
+        firstWaiting.classList.add('error');
+        firstWaiting.querySelector('.stage-state').textContent='FAILED / NOT CONFIRMED';
+      }
+    }finally{
+      run.disabled=false;
+    }
+  });
+})();
+
 /* END AEGIS MUX LIVE DASHBOARD */
 loadHealth();loadEvents();connectStream();
 setInterval(loadHealth,10000);
@@ -538,6 +713,7 @@ function render(name){
  document.getElementById('aegisLabStatus').textContent='READY ? CLOUD API';
  const fields=document.getElementById('aegisLabFields');
  fields.replaceChildren();
+  document.getElementById('aegisLabExecute').style.display='';
 
  c.fields.forEach(([key,label,type,options,value])=>{
   const l=document.createElement('label');
@@ -603,6 +779,35 @@ document.getElementById('aegisLabMenu').addEventListener('click',e=>{
  uciButton.dataset.lab='uci_phishing';
  uciButton.textContent='UCI Phishing AI';
  document.getElementById('aegisLabMenu').appendChild(uciButton);
+// AEGIS LIVE INTEGRATED CLOUD LAB PAGES
+[
+ ['smt','SMT Benchmark','/smt-lab'],
+ ['metrics','Metrics Laboratory','/metrics-lab'],
+ ['optimization','Optimization Laboratory','/optimization-lab']
+].forEach(([id,label,url])=>{
+ const button=document.createElement('button');
+ button.type='button';
+ button.textContent=label;
+ button.dataset.aegisPage=url;
+ document.getElementById('aegisLabMenu').appendChild(button);
+});
+document.getElementById('aegisLabMenu').addEventListener('click',e=>{
+ const button=e.target.closest('button[data-aegis-page]');
+ if(!button)return;
+ const fields=document.getElementById('aegisLabFields');
+ fields.replaceChildren();
+  document.getElementById('aegisLabExecute').style.display='';
+ document.getElementById('aegisLabTitle').textContent=button.textContent;
+ document.getElementById('aegisLabStatus').textContent='LIVE CLOUD LAB';
+ document.getElementById('aegisLabExecute').style.display='none';
+ const frame=document.createElement('iframe');
+ frame.src=button.dataset.aegisPage;
+ frame.title=button.textContent;
+ frame.style.cssText='width:100%;height:75vh;border:0;background:white';
+ fields.appendChild(frame);
+ document.getElementById('aegisLabResult').textContent='Connected: '+frame.src;
+ document.querySelectorAll('#aegisLabMenu button').forEach(x=>x.classList.toggle('selected',x===button));
+});
 
 document.getElementById('aegisLabExecute').addEventListener('click',async()=>{
  if(current==='ocr'){
