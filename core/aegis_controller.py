@@ -18,6 +18,9 @@ class AegisController:
         self.initialized = False
         self.components = {}
 
+        from core.human_approval import HumanApprovalGate
+        self.human_approval = HumanApprovalGate()
+
         from core.security_logger import SecurityLogger
         self.logger = SecurityLogger()
 
@@ -265,7 +268,7 @@ class AegisController:
         name = str(name).strip().lower()
 
         if name not in self.components:
-            raise KeyError(f"Bileşen bulunamadı: {name}")
+            raise KeyError(f"Bile?en bulunamad?: {name}")
 
         self._console(name.upper(), "COMPONENT_ACCESSED")
         return self.components[name]
@@ -293,7 +296,7 @@ class AegisController:
         name = aliases.get(name, name)
 
         if name not in self.components:
-            raise KeyError(f"AEGIS modülü bulunamadı: {name}")
+            raise KeyError(f"AEGIS mod?l? bulunamad?: {name}")
 
         if name in ("runtime", "stack", "heap", "security"):
             return self.components[name].status()
@@ -1290,6 +1293,42 @@ class AegisController:
                 if security_verdict == "NOT_CLASSIFIED":
                     security_verdict = "REVIEW_REQUIRED"
 
+        # Human approval request; no security action is executed here.
+        human_review = None
+
+        if not hasattr(self, "human_approval"):
+            from core.human_approval import HumanApprovalGate
+            self.human_approval = HumanApprovalGate()
+
+        if security_verdict in ("PHISHING", "KNOWN_PHISHING"):
+            proposed_action = "BLOCK"
+            risk_level = "HIGH"
+        elif security_verdict == "REVIEW_REQUIRED":
+            proposed_action = "QUARANTINE"
+            risk_level = "REVIEW"
+        else:
+            proposed_action = None
+            risk_level = None
+
+        if proposed_action:
+            human_review = self.human_approval.request_approval(
+                action=proposed_action,
+                target=str(data)[:500],
+                reason="AEGIS analysis requires human review.",
+                risk_level=risk_level,
+                evidence={
+                    "security_verdict": security_verdict,
+                    "input_type": kind,
+                    "uci_model_decision": (
+                        uci_result.get("decision")
+                        if isinstance(uci_result, dict) else None
+                    ),
+                    "url_reputation_status": (
+                        url_reputation.get("status")
+                        if isinstance(url_reputation, dict) else None
+                    )
+                }
+            )
         feedback["security_verdict"] = security_verdict
         final_decision["security_verdict"] = security_verdict
 
@@ -1326,6 +1365,7 @@ class AegisController:
             "feature_result": feature_result,
             "final_reasoning": final_reasoning,
             "final_decision": final_decision,
+            "human_review": human_review,
             "security_verdict": security_verdict,
             "execution_started": True,
             "engine_invocations": 1,

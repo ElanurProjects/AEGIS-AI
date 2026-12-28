@@ -246,6 +246,81 @@ async def ai_analyze(payload: AIAnalysisRequest):
         raise HTTPException(500, f"AI_ANALYSIS_DEBUG: {type(exc).__name__}: {exc}")
 
 
+
+# AEGIS_HUMAN_APPROVAL_API_V1
+def _require_approval_token(token: str):
+    if not TOKEN:
+        raise HTTPException(503, "AEGIS_INGEST_TOKEN is not configured")
+    if not token or not hmac.compare_digest(token, TOKEN):
+        raise HTTPException(401, "Invalid or missing AEGIS token")
+
+
+@app.get("/api/human-approval/status")
+async def human_approval_status(
+    x_aegis_token: str = Header(default="", alias="X-AEGIS-Token")
+):
+    _require_approval_token(x_aegis_token)
+    from core.aegis_controller import get_controller
+
+    gate = get_controller().human_approval
+    return {
+        "success": True,
+        "storage": "IN_MEMORY",
+        "pending": gate.get_pending(),
+        "audit": gate.get_audit_log()[-100:],
+    }
+
+
+@app.post("/api/human-approval/resolve")
+async def human_approval_resolve(
+    request: Request,
+    x_aegis_token: str = Header(default="", alias="X-AEGIS-Token")
+):
+    _require_approval_token(x_aegis_token)
+
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(400, "Valid JSON body required")
+
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "JSON object required")
+
+    approval_id = payload.get("approval_id")
+    decision = payload.get("decision")
+    comment = payload.get("comment", "")
+
+    if not isinstance(approval_id, str) or not approval_id.strip():
+        raise HTTPException(400, "approval_id is required")
+    if not isinstance(decision, str) or decision.upper() not in {"APPROVE", "REJECT"}:
+        raise HTTPException(400, "decision must be APPROVE or REJECT")
+    if not isinstance(comment, str) or len(comment) > 500:
+        raise HTTPException(400, "comment must be text up to 500 characters")
+
+    from core.aegis_controller import get_controller
+    gate = get_controller().human_approval
+
+    try:
+        record = gate.resolve(
+            approval_id=approval_id,
+            decision=decision,
+            reviewer="TOKEN_AUTHENTICATED_OPERATOR",
+            comment=comment.strip(),
+        )
+    except KeyError:
+        raise HTTPException(404, "Approval request not found")
+    except TimeoutError:
+        raise HTTPException(410, "Approval request expired")
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+    return {
+        "success": True,
+        "record": record,
+        "note": "Decision recorded; this endpoint does not execute the security action."
+    }
+
+
 @app.post("/api/ingest")
 async def ingest(
     event: SafeEvent,
