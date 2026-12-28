@@ -275,7 +275,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
   <div class="ha-auth">
     <input id="haToken" type="password" autocomplete="off"
            placeholder="AEGIS eri?im token'?" aria-label="AEGIS eri?im token'?">
-    <button class="ha-button" id="haLoad" type="button">KAYITLARI YÜKLE</button>
+    <button class="ha-button" id="haLoad" type="button">LOAD RECORDS</button>
   </div>
   <div class="ha-status" id="haStatus" role="status">Kay&#305;tlar&#305; g&#246;rmek i&#231;in eri&#351;im token&#39;&#305;n&#305; girin.</div>
   <div class="ha-list" id="haPending">
@@ -286,9 +286,9 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     <div class="ha-status">Kimlik do&#287;rulamas&#305; bekleniyor.</div>
   </div>
   <p class="ha-note">
-    Onay veya ret yalnızca karar kaydını günceller; güvenlik eylemini kendili?inden
-    uygulamaz. Kayıtlar bellek üzerinde tutulur ve sunucu yeniden başladığında silinir.
-    Token bu sayfada kalıcı olarak saklanmaz.
+    Onay veya ret yalnızca karar kaydını günceller; güvenlik eylemini automatically
+    uygulamaz. Records are stored in memory and are cleared when the server restarts.
+    The token is not stored persistently on this page.
   </p>
 </section>
 
@@ -1520,7 +1520,7 @@ render('cpu');
 
       pending.replaceChildren();
       const records = Array.isArray(data.pending) ? data.pending : [];
-      if (!records.length) pending.append(el("div", "empty", "Bekleyen insan onayı bulunmuyor."));
+      if (!records.length) pending.append(el("div", "empty", "There are no pending approval requests."));
 
       records.forEach(record => {
         const card = el("article", "ha-card");
@@ -1571,7 +1571,7 @@ render('cpu');
 
       audit.replaceChildren();
       const entries = Array.isArray(data.audit) ? data.audit.slice().reverse() : [];
-      if (!entries.length) audit.append(el("div", "ha-status", "Henüz denetim kaydı yok."));
+      if (!entries.length) audit.append(el("div", "ha-status", "No audit records yet."));
       entries.forEach(item => {
         audit.append(el("div", "ha-audit-item",
           (item.event || "EVENT") + " ? " + (item.approval_id || "?") +
@@ -1579,8 +1579,8 @@ render('cpu');
           (item.comment ? " ? " + item.comment : "")
         ));
       });
-      status.textContent = "Bağlantı doğrulandı | Bekleyen talep: " +
-        records.length + " ? Saklama: " + (data.storage || "UNKNOWN");
+      status.textContent = "Connection verified | Pending requests: " +
+        records.length + " ? Storage: " + (data.storage || "UNKNOWN");
     } catch (err) {
       pending.replaceChildren(el("div", "empty", "Kayıtlar alınamadı."));
       audit.replaceChildren();
