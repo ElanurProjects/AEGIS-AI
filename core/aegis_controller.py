@@ -1313,7 +1313,11 @@ class AegisController:
         if proposed_action:
             human_review = self.human_approval.request_approval(
                 action=proposed_action,
-                target=str(data)[:500],
+                target=(
+                    data.get("url", "") if kind == "url" and isinstance(data, dict)
+                    else data if kind == "url" and isinstance(data, str)
+                    else str(data)[:500]
+                ),
                 reason="AEGIS analysis requires human review.",
                 risk_level=risk_level,
                 evidence={

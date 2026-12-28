@@ -232,6 +232,30 @@ async def ai_analyze(payload: AIAnalysisRequest):
 
     try:
         controller = get_controller()
+
+        if kind == "url":
+            url_to_check = (
+                payload.data.get("url")
+                if isinstance(payload.data, dict)
+                else payload.data
+            )
+            try:
+                policy = controller.human_approval.inspect_url(url_to_check)
+            except ValueError:
+                policy = {"status": "NOT_LISTED"}
+
+            if policy["status"] in ("BLOCKED", "QUARANTINED"):
+                return {
+                    "success": True,
+                    "result": {
+                        "status": "AEGIS_POLICY_" + policy["status"],
+                        "security_verdict": policy["status"],
+                        "url_policy": policy,
+                        "analysis_executed": False,
+                        "message": "URL AEGIS uygulama politikas?nca i?leme al?nmad?."
+                    }
+                }
+
         result = controller.ai_route_and_execute(
             input_type=kind,
             data=payload.data,
@@ -266,7 +290,7 @@ async def human_approval_test_request(
     gate = get_controller().human_approval
     record = gate.request_approval(
         action="QUARANTINE",
-        target="AEGIS DASHBOARD HUMAN APPROVAL TEST",
+        target="https://aegis-approval-test.example/",
         reason="Dashboard-created test request. No security action is executed.",
         risk_level="REVIEW",
         evidence={
@@ -337,10 +361,15 @@ async def human_approval_resolve(
     except ValueError as exc:
         raise HTTPException(409, str(exc))
 
+    action_result = None
+    if record["status"] == "APPROVED":
+        action_result = gate.execute_approved_action(approval_id)
+
     return {
         "success": True,
         "record": record,
-        "note": "Decision recorded; this endpoint does not execute the security action."
+        "action_result": action_result,
+        "note": "Decision and AEGIS application URL policy action processed."
     }
 
 

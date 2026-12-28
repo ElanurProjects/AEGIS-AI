@@ -283,8 +283,9 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     <div class="ha-status">Waiting for authentication.</div>
   </div>
   <p class="ha-note">
-    Approval or rejection updates the decision record only; it does not automatically execute the security action.
-    Records are stored in memory and are cleared when the server restarts.
+    Approved actions update AEGIS's application-level URL policy (BLOCK / ALLOW / QUARANTINE).
+    This does not modify the Windows Firewall or isolate files/network traffic.
+    Records and URL policy lists are in memory and are cleared when the server restarts.
     The token is not stored persistently on this page.
   </p>
 </section>
@@ -1546,9 +1547,13 @@ render('cpu');
             });
             const result = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(result.detail || ("HTTP " + res.status));
-            status.textContent = "Karar kaydedildi: " + result.record.status +
-              ". G?venlik eylemi otomatik uygulanmad?.";
+            const actionResult = result.action_result;
             await refresh();
+            status.textContent = "Karar: " + result.record.status +
+              (actionResult
+                ? " | Security action: " + actionResult.status +
+                  " | " + actionResult.action + " | " + actionResult.message
+                : " | Security action was not executed.");
           } catch (err) {
             status.textContent = "Karar kaydedilemedi: " + err.message;
             button.disabled = false;

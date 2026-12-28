@@ -1,6 +1,7 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 from threading import RLock
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 
@@ -12,6 +13,25 @@ class HumanApprovalGate:
         self._requests = {}
         self._audit = []
         self._timeout = timedelta(minutes=approval_timeout_minutes)
+        self._blocked_urls = set()
+        self._quarantined_urls = set()
+        self._allowed_urls = set()
+
+    @staticmethod
+    def _url_key(target):
+        if not isinstance(target, str):
+            raise ValueError("Security action requires a URL string")
+        value = target.strip()
+        parsed = urlsplit(value)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            raise ValueError("Security action requires a valid HTTP or HTTPS URL")
+        return urlunsplit((
+            parsed.scheme.lower(),
+            parsed.netloc.lower(),
+            parsed.path.rstrip("/") or "/",
+            parsed.query,
+            ""
+        ))
 
     def request_approval(self, action, target, reason,
                          risk_level="UNKNOWN", evidence=None):
@@ -62,11 +82,14 @@ class HumanApprovalGate:
             now = datetime.now(timezone.utc)
             if now >= datetime.fromisoformat(record["expires_at"]):
                 record["status"] = "EXPIRED"
+                self._audit.append({
+                    "event": "APPROVAL_EXPIRED",
+                    "approval_id": approval_id,
+                    "timestamp": now.isoformat(),
+                })
                 raise TimeoutError("Approval request expired")
 
-            record["status"] = (
-                "APPROVED" if decision == "APPROVE" else "REJECTED"
-            )
+            record["status"] = "APPROVED" if decision == "APPROVE" else "REJECTED"
             record["reviewed_by"] = reviewer
             record["reviewed_at"] = now.isoformat()
             record["review_comment"] = comment
@@ -78,6 +101,71 @@ class HumanApprovalGate:
                 "comment": comment,
             })
             return dict(record)
+
+    def execute_approved_action(self, approval_id):
+        with self._lock:
+            record = self._requests.get(approval_id)
+            if record is None:
+                raise KeyError("Approval request not found")
+            if record["status"] != "APPROVED":
+                raise ValueError("Only approved requests can execute")
+
+            action = record["action"]
+            try:
+                key = self._url_key(record["target"])
+
+                if action == "BLOCK":
+                    self._blocked_urls.add(key)
+                    self._allowed_urls.discard(key)
+                    self._quarantined_urls.discard(key)
+                elif action == "ALLOW":
+                    self._blocked_urls.discard(key)
+                    self._quarantined_urls.discard(key)
+                    self._allowed_urls.add(key)
+                elif action == "QUARANTINE":
+                    self._blocked_urls.discard(key)
+                    self._allowed_urls.discard(key)
+                    self._quarantined_urls.add(key)
+
+                result = {
+                    "success": True,
+                    "status": "SUCCESS",
+                    "action": action,
+                    "target": key,
+                    "scope": "AEGIS_APPLICATION_URL_POLICY",
+                    "message": "AEGIS URL policy updated."
+                }
+            except Exception as exc:
+                result = {
+                    "success": False,
+                    "status": "FAILED",
+                    "action": action,
+                    "target": str(record.get("target", "")),
+                    "scope": "AEGIS_APPLICATION_URL_POLICY",
+                    "message": str(exc)
+                }
+
+            record["action_result"] = result
+            self._audit.append({
+                "event": "SECURITY_ACTION_" + result["status"],
+                "approval_id": approval_id,
+                "action": action,
+                "target": result["target"],
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "message": result["message"],
+            })
+            return dict(result)
+
+    def inspect_url(self, url):
+        key = self._url_key(url)
+        with self._lock:
+            if key in self._blocked_urls:
+                return {"status": "BLOCKED", "target": key}
+            if key in self._quarantined_urls:
+                return {"status": "QUARANTINED", "target": key}
+            if key in self._allowed_urls:
+                return {"status": "ALLOWED", "target": key}
+        return {"status": "NOT_LISTED", "target": key}
 
     def is_approved(self, approval_id):
         with self._lock:
