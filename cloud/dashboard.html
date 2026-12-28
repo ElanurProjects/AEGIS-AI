@@ -1523,10 +1523,10 @@ render('cpu');
       records.forEach(record => {
         const card = el("article", "ha-card");
         card.append(
-          el("h4", "", (record.action || "ACTION") + " ? " + (record.risk_level || "RISK UNKNOWN")),
-          el("p", "", "Hedef: " + (record.target || "Belirtilmedi")),
-          el("p", "", "Gerek?e: " + (record.reason || "Belirtilmedi")),
-          el("p", "", "Talep: " + (record.created_at || "?") + " ? Son tarih: " + (record.expires_at || "?"))
+          el("h4", "", (record.action || "ACTION") + " | " + (record.risk_level || "RISK UNKNOWN")),
+          el("p", "", "Target: " + (record.target || "Not provided")),
+          el("p", "", "Reason: " + (record.reason || "Not provided")),
+          el("p", "", "Requested: " + (record.created_at || "—") + " | Expires: " + (record.expires_at || "—"))
         );
         const comment = el("textarea");
         comment.maxLength = 500;
@@ -1566,7 +1566,7 @@ render('cpu');
         reject.type = "button";
         approve.addEventListener("click", () => decide("APPROVE", approve));
         reject.addEventListener("click", () => decide("REJECT", reject));
-        actions.append(approve, reject);
+        actions.style.display = "flex"; actions.style.gap = "10px"; actions.append(approve, reject);
         card.append(comment, actions);
         pending.append(card);
       });
