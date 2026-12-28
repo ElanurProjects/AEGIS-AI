@@ -1558,9 +1558,9 @@ render('cpu');
           }
         }
 
-        const approve = el("button", "ha-button", "ONAYLA");
+        const approve = el("button", "ha-button", "APPROVE");
         approve.type = "button";
-        const reject = el("button", "ha-button reject", "REDDET");
+        const reject = el("button", "ha-button reject", "REJECT");
         reject.type = "button";
         approve.addEventListener("click", () => decide("APPROVE", approve));
         reject.addEventListener("click", () => decide("REJECT", reject));
