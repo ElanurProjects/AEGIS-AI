@@ -110,6 +110,28 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #aiArchitectureResult{white-space:pre-wrap;overflow-wrap:anywhere;background:#081522;border:1px solid var(--line,#24415e);border-radius:8px;padding:13px;margin-top:12px;color:#a9e8d4;font:11px Consolas,monospace;max-height:330px;overflow:auto}
 @media(max-width:760px){.ai-architecture-form{grid-template-columns:1fr}.ai-architecture-form textarea{grid-column:auto}.ai-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+/* AEGIS_HUMAN_APPROVAL_PANEL_V1 */
+.human-approval{margin:0 0 15px;padding:20px;background:#102238;border:1px solid #31516e;border-radius:12px}
+.human-approval-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.human-approval h3{font-size:15px;margin:0}
+.ha-note{color:#91a8bd;font-size:11px;line-height:1.6;margin:10px 0}
+.ha-auth{display:flex;gap:9px;flex-wrap:wrap;margin:13px 0}
+.ha-auth input,.ha-card textarea{background:#081522;color:#e7f0fb;border:1px solid #31516e;border-radius:7px;padding:10px;min-width:0}
+.ha-auth input{flex:1;min-width:180px}
+.ha-button{background:#12445b;color:white;border:1px solid #35c7e8;border-radius:7px;padding:9px 13px;cursor:pointer}
+.ha-button.reject{border-color:#a94b5c;background:#472332}
+.ha-status{font-size:11px;color:#91a8bd;margin:8px 0}
+.ha-list{display:grid;gap:10px}
+.ha-card{background:#091827;border:1px solid #29435c;border-radius:9px;padding:13px;min-width:0}
+.ha-card h4{margin:0 0 8px;font-size:12px;color:#e7f0fb}
+.ha-card p{font-size:11px;line-height:1.5;color:#a9bfd4;overflow-wrap:anywhere;margin:5px 0}
+.ha-card textarea{width:100%;margin:8px 0;min-height:55px;resize:vertical}
+.ha-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ha-audit{max-height:220px;overflow:auto;margin-top:12px}
+.ha-audit-item{padding:8px;border-bottom:1px solid #1c3550;font-size:10px;color:#a9bfd4;overflow-wrap:anywhere}
+@media(max-width:600px){.ha-auth{display:grid}.ha-auth input{width:100%}}
+
 </style>
 </head>
 <body>
@@ -239,6 +261,35 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
   </div>
   <div class="metric-note" id="aiArchitectureSummary" style="margin-top:13px">Enter URL, text, or a network packet and run the real AI controller.</div>
   <pre id="aiArchitectureResult">Waiting for /api/ai/analyze</pre>
+</section>
+
+
+<section class="human-approval" id="aegisHumanApproval">
+  <div class="human-approval-head">
+    <div>
+      <h3>?NSAN ONAY MERKEZ?</h3>
+      <div class="ha-note">Bekleyen BLOCK / QUARANTINE / ALLOW talepleri ve karar ge?mi?i.</div>
+    </div>
+    <span class="pill">TOKEN AUTH ? IN-MEMORY</span>
+  </div>
+  <div class="ha-auth">
+    <input id="haToken" type="password" autocomplete="off"
+           placeholder="AEGIS eri?im token'?" aria-label="AEGIS eri?im token'?">
+    <button class="ha-button" id="haLoad" type="button">KAYITLARI Y?KLE</button>
+  </div>
+  <div class="ha-status" id="haStatus" role="status">Kay?tlar? g?rmek i?in eri?im token'?n? girin.</div>
+  <div class="ha-list" id="haPending">
+    <div class="empty">Hen?z do?rulanm?? kay?t y?klenmedi.</div>
+  </div>
+  <h4 style="font-size:12px;margin:18px 0 8px">DENET?M GE?M???</h4>
+  <div class="ha-audit" id="haAudit">
+    <div class="ha-status">Kimlik do?rulamas? bekleniyor.</div>
+  </div>
+  <p class="ha-note">
+    Onay veya ret yaln?zca karar kayd?n? g?nceller; g?venlik eylemini kendili?inden
+    uygulamaz. Kay?tlar bellek ?zerinde tutulur ve sunucu yeniden ba?lad???nda silinir.
+    Token bu sayfada kal?c? olarak saklanmaz.
+  </p>
 </section>
 
 <section class="grid content-grid">
@@ -1431,6 +1482,118 @@ render('cpu');
 
   window.markStages = updateAegisStages;
   window.aegisUpdateStages = updateAegisStages;
+})();
+</script>
+
+
+<script>
+/* AEGIS_HUMAN_APPROVAL_PANEL_V1 */
+(function () {
+  const token = document.getElementById("haToken");
+  const load = document.getElementById("haLoad");
+  const status = document.getElementById("haStatus");
+  const pending = document.getElementById("haPending");
+  const audit = document.getElementById("haAudit");
+  if (!token || !load || !status || !pending || !audit) return;
+
+  const el = (tag, cls, value) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (value !== undefined) n.textContent = value;
+    return n;
+  };
+  const headers = () => ({ "X-AEGIS-Token": token.value.trim() });
+
+  async function refresh() {
+    if (!token.value.trim()) {
+      status.textContent = "?nce eri?im token'?n? girin.";
+      return;
+    }
+    load.disabled = true;
+    status.textContent = "Onay kay?tlar? y?kleniyor...";
+    try {
+      const response = await fetch("/api/human-approval/status", {
+        headers: headers(), cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || ("HTTP " + response.status));
+
+      pending.replaceChildren();
+      const records = Array.isArray(data.pending) ? data.pending : [];
+      if (!records.length) pending.append(el("div", "empty", "Bekleyen insan onay? bulunmuyor."));
+
+      records.forEach(record => {
+        const card = el("article", "ha-card");
+        card.append(
+          el("h4", "", (record.action || "ACTION") + " ? " + (record.risk_level || "RISK UNKNOWN")),
+          el("p", "", "Hedef: " + (record.target || "Belirtilmedi")),
+          el("p", "", "Gerek?e: " + (record.reason || "Belirtilmedi")),
+          el("p", "", "Talep: " + (record.created_at || "?") + " ? Son tarih: " + (record.expires_at || "?"))
+        );
+        const comment = el("textarea");
+        comment.maxLength = 500;
+        comment.placeholder = "Karar a??klamas? (iste?e ba?l?)";
+        const actions = el("div", "ha-actions");
+
+        async function decide(decision, button) {
+          button.disabled = true;
+          try {
+            const res = await fetch("/api/human-approval/resolve", {
+              method: "POST",
+              headers: { ...headers(), "Content-Type": "application/json" },
+              body: JSON.stringify({
+                approval_id: record.approval_id,
+                decision,
+                comment: comment.value
+              })
+            });
+            const result = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(result.detail || ("HTTP " + res.status));
+            status.textContent = "Karar kaydedildi: " + result.record.status +
+              ". G?venlik eylemi otomatik uygulanmad?.";
+            await refresh();
+          } catch (err) {
+            status.textContent = "Karar kaydedilemedi: " + err.message;
+            button.disabled = false;
+          }
+        }
+
+        const approve = el("button", "ha-button", "ONAYLA");
+        approve.type = "button";
+        const reject = el("button", "ha-button reject", "REDDET");
+        reject.type = "button";
+        approve.addEventListener("click", () => decide("APPROVE", approve));
+        reject.addEventListener("click", () => decide("REJECT", reject));
+        actions.append(approve, reject);
+        card.append(comment, actions);
+        pending.append(card);
+      });
+
+      audit.replaceChildren();
+      const entries = Array.isArray(data.audit) ? data.audit.slice().reverse() : [];
+      if (!entries.length) audit.append(el("div", "ha-status", "Hen?z denetim kayd? yok."));
+      entries.forEach(item => {
+        audit.append(el("div", "ha-audit-item",
+          (item.event || "EVENT") + " ? " + (item.approval_id || "?") +
+          " ? " + (item.reviewer || "SYSTEM") + " ? " + (item.timestamp || "?") +
+          (item.comment ? " ? " + item.comment : "")
+        ));
+      });
+      status.textContent = "Ba?lant? do?ruland? ? Bekleyen talep: " +
+        records.length + " ? Saklama: " + (data.storage || "UNKNOWN");
+    } catch (err) {
+      pending.replaceChildren(el("div", "empty", "Kay?tlar al?namad?."));
+      audit.replaceChildren();
+      status.textContent = "Eri?im / API hatas?: " + err.message;
+    } finally {
+      load.disabled = false;
+    }
+  }
+
+  load.addEventListener("click", refresh);
+  token.addEventListener("keydown", event => {
+    if (event.key === "Enter") refresh();
+  });
 })();
 </script>
 
