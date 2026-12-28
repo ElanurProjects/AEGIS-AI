@@ -255,6 +255,29 @@ def _require_approval_token(token: str):
         raise HTTPException(401, "Invalid or missing AEGIS token")
 
 
+
+@app.post("/api/human-approval/test-request")
+async def human_approval_test_request(
+    x_aegis_token: str = Header(default="", alias="X-AEGIS-Token")
+):
+    _require_approval_token(x_aegis_token)
+    from core.aegis_controller import get_controller
+
+    gate = get_controller().human_approval
+    record = gate.request_approval(
+        action="QUARANTINE",
+        target="AEGIS DASHBOARD HUMAN APPROVAL TEST",
+        reason="Dashboard-created test request. No security action is executed.",
+        risk_level="REVIEW",
+        evidence={
+            "source": "HUMAN_APPROVAL_CENTER",
+            "test_request": True,
+            "security_action_executed": False
+        }
+    )
+    return {"success": True, "record": record}
+
+
 @app.get("/api/human-approval/status")
 async def human_approval_status(
     x_aegis_token: str = Header(default="", alias="X-AEGIS-Token")

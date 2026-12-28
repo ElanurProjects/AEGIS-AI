@@ -1597,5 +1597,48 @@ render('cpu');
 })();
 </script>
 
+
+<!-- AEGIS_HUMAN_APPROVAL_TEST_BUTTON_V1 -->
+<style>
+#aegisApprovalTestButton {
+  position:fixed; right:24px; bottom:24px; z-index:99999;
+  padding:13px 18px; border:1px solid #d69b38; border-radius:9px;
+  background:#252a35; color:#ffd27a; font-weight:700;
+  cursor:pointer; box-shadow:0 5px 22px #0005;
+}
+#aegisApprovalTestButton:disabled {opacity:.55; cursor:wait;}
+</style>
+<button id="aegisApprovalTestButton" type="button">
+  + CREATE TEST REQUEST
+</button>
+<script>
+(() => {
+  const button = document.getElementById("aegisApprovalTestButton");
+  if (!button) return;
+  button.addEventListener("click", async () => {
+    const token = prompt("Enter your AEGIS API token to create a test approval request:");
+    if (!token) return;
+    button.disabled = true;
+    button.textContent = "CREATING REQUEST...";
+    try {
+      const response = await fetch("/api/human-approval/test-request", {
+        method: "POST",
+        headers: {"X-AEGIS-Token": token}
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.detail || result.message || ("HTTP " + response.status));
+      }
+      alert("Test approval request created. The page will refresh.");
+      window.location.reload();
+    } catch (error) {
+      alert("Could not create request: " + error.message);
+      button.disabled = false;
+      button.textContent = "+ CREATE TEST REQUEST";
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
