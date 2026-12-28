@@ -270,7 +270,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
       <h3>&#304;NSAN ONAY MERKEZ&#304;</h3>
       <div class="ha-note">Bekleyen BLOCK / QUARANTINE / ALLOW talepleri ve karar ge&#231;mi&#351;i.</div>
     </div>
-    <span class="pill">TOKEN AUTH ? IN-MEMORY</span>
+    <span class="pill">TOKEN AUTH | IN-MEMORY</span>
   </div>
   <div class="ha-auth">
     <input id="haToken" type="password" autocomplete="off"
@@ -286,7 +286,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     <div class="ha-status">Kimlik do&#287;rulamas&#305; bekleniyor.</div>
   </div>
   <p class="ha-note">
-    Onay veya ret yalnızca karar kayd?n? günceller; g?venlik eylemini kendili?inden
+    Onay veya ret yalnızca karar kaydını günceller; güvenlik eylemini kendili?inden
     uygulamaz. Kayıtlar bellek üzerinde tutulur ve sunucu yeniden başladığında silinir.
     Token bu sayfada kalıcı olarak saklanmaz.
   </p>
@@ -1579,7 +1579,7 @@ render('cpu');
           (item.comment ? " ? " + item.comment : "")
         ));
       });
-      status.textContent = "Bağlantı doğrulandı ? Bekleyen talep: " +
+      status.textContent = "Bağlantı doğrulandı | Bekleyen talep: " +
         records.length + " ? Saklama: " + (data.storage || "UNKNOWN");
     } catch (err) {
       pending.replaceChildren(el("div", "empty", "Kayıtlar alınamadı."));
