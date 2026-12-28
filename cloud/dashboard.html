@@ -1549,7 +1549,7 @@ render('cpu');
             if (!res.ok) throw new Error(result.detail || ("HTTP " + res.status));
             const actionResult = result.action_result;
             await refresh();
-            status.textContent = "Karar: " + result.record.status +
+            status.textContent = "Decision: " + result.record.status +
               (actionResult
                 ? " | Security action: " + actionResult.status +
                   " | " + actionResult.action + " | " + actionResult.message
